@@ -1,0 +1,38 @@
+# Network Toolbox
+
+一个使用原生 HTML、CSS 和 JavaScript 构建的轻量网络工具箱，包含：
+
+- 公网 IP 查询
+- DNS 查询
+- IPv4 子网计算
+
+## 本地运行
+
+在项目根目录执行：
+
+```bash
+python3 -m http.server 8000 --directory frontend
+```
+
+然后访问 [http://localhost:8000/](http://localhost:8000/)。
+
+这里的 Python 命令只负责提供静态文件，不是项目后端。
+
+## 数据与隐私
+
+- 浏览器会直接向 IPify 和 ipapi.co 请求公网 IP 信息。
+- DNS 查询会直接发送到 Cloudflare DNS-over-HTTPS。
+- 页面仅在 LocalStorage 中保存主题选择，不保存 IP 地址或查询的域名。
+- 项目没有自有后端、数据库或额外数据收集。
+
+## 部署
+
+项目不需要构建步骤，可将 `frontend` 目录部署到任意静态网站托管服务。页面中的 CSS 和 JavaScript 使用相对路径。
+
+## 运行测试
+
+项目测试使用 Node.js 内置测试运行器，不需要安装依赖：
+
+```bash
+node --test tests/subnet.test.js
+```

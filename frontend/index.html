@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Network Toolbox：简单、快速、实用的网络工具箱。"
+    />
+    <meta name="theme-color" content="#f4f7fb" />
+    <title>Network Toolbox</title>
+
+    <script>
+      // 页面绘制前恢复主题，避免深色主题启动时短暂闪出浅色背景。
+      (function () {
+        try {
+          const savedTheme = localStorage.getItem("network-toolbox-theme");
+          const systemPrefersDark = window.matchMedia(
+            "(prefers-color-scheme: dark)"
+          ).matches;
+          const initialTheme =
+            savedTheme || (systemPrefersDark ? "dark" : "light");
+
+          document.documentElement.dataset.theme = initialTheme;
+        } catch (error) {
+          // 浏览器禁用 LocalStorage 时，仍可使用默认浅色主题。
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./subnet.js" defer></script>
+    <script src="./app.js" defer></script>
+  </head>
+
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="./index.html" aria-label="Network Toolbox 首页">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </span>
+          <span>
+            <strong>Network Toolbox</strong>
+            <small>网络工具箱</small>
+          </span>
+        </a>
+
+        <button
+          class="theme-toggle"
+          id="theme-toggle"
+          type="button"
+          aria-label="切换为深色主题"
+          title="切换主题"
+        >
+          <!-- 两个图标由 CSS 根据当前主题切换显示。 -->
+          <svg
+            class="theme-icon theme-icon--sun"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4"></circle>
+            <path
+              d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"
+            ></path>
+          </svg>
+          <svg
+            class="theme-icon theme-icon--moon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"></path>
+          </svg>
+        </button>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <div class="hero-copy">
+            <p class="eyebrow">
+              <span aria-hidden="true"></span>
+              NETWORK UTILITIES
+            </p>
+            <h1 id="page-title">Network <span>Toolbox</span></h1>
+            <p class="hero-subtitle">简单、快速、实用的网络工具箱。</p>
+          </div>
+
+          <!-- 这个区域只用于页面装饰，不包含外部图片。 -->
+          <div class="hero-visual" aria-hidden="true">
+            <div class="orbit orbit--outer"></div>
+            <div class="orbit orbit--inner"></div>
+            <div class="orbit-center">NT</div>
+            <span class="orbit-node orbit-node--one"></span>
+            <span class="orbit-node orbit-node--two"></span>
+            <span class="orbit-node orbit-node--three"></span>
+          </div>
+        </section>
+
+        <section class="workspace" aria-label="网络工具">
+          <aside class="tool-navigation">
+            <div class="navigation-heading">
+              <span>工具导航</span>
+              <span class="tool-count">03</span>
+            </div>
+
+            <!-- role="tablist" 让按钮具备可被辅助技术理解的切换关系。 -->
+            <div
+              class="tool-tabs"
+              role="tablist"
+              aria-label="选择网络工具"
+            >
+              <button
+                class="tool-tab tool-tab--ip"
+                id="tab-ip"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-ip"
+                data-tool="ip"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">IP</span>
+                <span class="tool-tab-copy">
+                  <strong>IP 查询</strong>
+                  <small>查看 IP 地址相关信息</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button
+                class="tool-tab tool-tab--dns"
+                id="tab-dns"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-dns"
+                data-tool="dns"
+                tabindex="-1"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">DNS</span>
+                <span class="tool-tab-copy">
+                  <strong>DNS 查询</strong>
+                  <small>查看域名解析信息</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button
+                class="tool-tab tool-tab--subnet"
+                id="tab-subnet"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-subnet"
+                data-tool="subnet"
+                tabindex="-1"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">4/8</span>
+                <span class="tool-tab-copy">
+                  <strong>IPv4 子网计算</strong>
+                  <small>规划 IPv4 网络范围</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+            </div>
+
+            <p class="navigation-note">
+              <span aria-hidden="true"></span>
+              全部工具已接入
+            </p>
+          </aside>
+
+          <div class="tool-stage">
+            <section
+              class="tool-panel is-active"
+              id="panel-ip"
+              role="tabpanel"
+              aria-labelledby="tab-ip"
+              tabindex="0"
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">LOOKUP <span>01</span></p>
+                  <h2>IP 查询</h2>
+                  <p class="panel-description">
+                    查询当前网络的公网 IP，并查看基础网络信息。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  实时查询
+                </span>
+              </header>
+
+              <div class="tool-form-card ip-query-card">
+                <div class="ip-query-intro">
+                  <span class="ip-query-icon" aria-hidden="true">IP</span>
+                  <div>
+                    <h3>查询当前公网 IP</h3>
+                    <p>点击按钮获取当前网络对外显示的 IP 地址。</p>
+                  </div>
+                </div>
+
+                <button
+                  class="primary-button ip-query-button"
+                  id="ip-query-button"
+                  type="button"
+                  aria-busy="false"
+                >
+                  <span
+                    class="ip-query-button-label"
+                    id="ip-query-button-label"
+                  >
+                    查询我的公网 IP
+                  </span>
+                  <span class="button-arrow" aria-hidden="true">→</span>
+                </button>
+
+                <p class="ip-privacy-note">
+                  <span aria-hidden="true"></span>
+                  浏览器会直接请求 ipify 和 ipapi.co，本站服务器不会接收或保存你的 IP 与地理信息。
+                </p>
+              </div>
+
+              <div class="ip-loading-state" id="ip-loading-state" role="status" hidden>
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>正在查询公网 IP</strong>
+                  <p>请稍候，正在向第三方接口获取网络信息。</p>
+                </div>
+              </div>
+
+              <div class="ip-error-state" id="ip-error-state" role="alert" hidden>
+                <span class="ip-state-icon" aria-hidden="true">!</span>
+                <div>
+                  <strong>查询失败</strong>
+                  <p id="ip-error-message">
+                    暂时无法获取信息，请检查网络后重试。
+                  </p>
+                </div>
+              </div>
+
+              <section
+                class="ip-results"
+                id="ip-results"
+                aria-labelledby="ip-results-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="ip-results-header">
+                  <div>
+                    <p class="result-label">查询结果</p>
+                    <h3 id="ip-results-title">公网 IP 信息</h3>
+                  </div>
+                  <div class="ip-result-actions">
+                    <button
+                      class="secondary-button"
+                      id="copy-ip-button"
+                      type="button"
+                    >
+                      复制 IP
+                    </button>
+                    <button
+                      class="secondary-button"
+                      id="refresh-ip-button"
+                      type="button"
+                    >
+                      重新查询
+                    </button>
+                  </div>
+                </header>
+
+                <div class="ip-primary-result">
+                  <div>
+                    <p class="result-label">公网 IP</p>
+                    <p class="ip-result-value" id="ip-result-value">--</p>
+                  </div>
+                  <span class="ip-version-badge" id="ip-version-badge">IPv4</span>
+                </div>
+
+                <dl class="ip-result-grid">
+                  <div class="ip-result-item">
+                    <dt>国家</dt>
+                    <dd id="ip-result-country">暂未提供</dd>
+                  </div>
+                  <div class="ip-result-item">
+                    <dt>地区</dt>
+                    <dd id="ip-result-region">暂未提供</dd>
+                  </div>
+                  <div class="ip-result-item">
+                    <dt>城市</dt>
+                    <dd id="ip-result-city">暂未提供</dd>
+                  </div>
+                  <div class="ip-result-item">
+                    <dt>时区</dt>
+                    <dd id="ip-result-timezone">暂未提供</dd>
+                  </div>
+                  <div class="ip-result-item ip-result-item--wide">
+                    <dt>网络运营商 / ASN</dt>
+                    <dd id="ip-result-network">暂未提供</dd>
+                  </div>
+                </dl>
+
+                <p class="visually-hidden" id="ip-copy-status" aria-live="polite"></p>
+              </section>
+            </section>
+
+            <section
+              class="tool-panel"
+              id="panel-dns"
+              role="tabpanel"
+              aria-labelledby="tab-dns"
+              tabindex="0"
+              hidden
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">RESOLVE <span>02</span></p>
+                  <h2>DNS 查询</h2>
+                  <p class="panel-description">
+                    输入域名，查看对应的 DNS 解析信息。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  DoH 查询
+                </span>
+              </header>
+
+              <form class="tool-form-card dns-query-form" id="dns-query-form" novalidate>
+                <div class="dns-query-fields">
+                  <div class="field-group">
+                    <label for="domain-name">域名</label>
+                    <div class="input-shell">
+                      <span class="input-prefix" aria-hidden="true">www</span>
+                      <input
+                        id="domain-name"
+                        name="domain-name"
+                        type="text"
+                        placeholder="例如：example.com"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        maxlength="253"
+                        aria-describedby="dns-domain-hint dns-input-error"
+                      />
+                    </div>
+                    <p class="field-hint" id="dns-domain-hint">
+                      请输入完整域名，例如 example.com。
+                    </p>
+                    <p
+                      class="field-error"
+                      id="dns-input-error"
+                      role="alert"
+                      hidden
+                    ></p>
+                  </div>
+
+                  <div class="field-group">
+                    <label for="dns-record-type">记录类型</label>
+                    <div class="select-shell">
+                      <select id="dns-record-type" name="dns-record-type">
+                        <option value="A">A</option>
+                        <option value="AAAA">AAAA</option>
+                        <option value="CNAME">CNAME</option>
+                        <option value="MX">MX</option>
+                        <option value="TXT">TXT</option>
+                        <option value="NS">NS</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  class="primary-button dns-query-button"
+                  id="dns-query-button"
+                  type="submit"
+                  disabled
+                  aria-busy="false"
+                >
+                  <span class="dns-query-button-label" id="dns-query-button-label">
+                    查询 DNS
+                  </span>
+                  <span class="button-arrow" aria-hidden="true">→</span>
+                </button>
+
+                <p class="ip-privacy-note">
+                  <span aria-hidden="true"></span>
+                  浏览器会直接请求 Cloudflare DNS-over-HTTPS，本站服务器不会接收或保存查询的域名。
+                </p>
+              </form>
+
+              <div
+                class="dns-loading-state"
+                id="dns-loading-state"
+                role="status"
+                hidden
+              >
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>正在查询 DNS 记录</strong>
+                  <p>正在连接 Cloudflare DNS 服务，请稍候。</p>
+                </div>
+              </div>
+
+              <div
+                class="dns-error-state"
+                id="dns-error-state"
+                role="alert"
+                hidden
+              >
+                <span class="ip-state-icon" aria-hidden="true">!</span>
+                <div>
+                  <strong>DNS 查询失败</strong>
+                  <p id="dns-error-message">
+                    暂时无法完成查询，请检查网络后重试。
+                  </p>
+                </div>
+              </div>
+
+              <section
+                class="dns-results"
+                id="dns-results"
+                aria-labelledby="dns-results-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="dns-results-header">
+                  <div>
+                    <p class="result-label">查询结果</p>
+                    <h3 id="dns-results-title">DNS 解析信息</h3>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="copy-dns-button"
+                    type="button"
+                  >
+                    复制结果
+                  </button>
+                </header>
+
+                <dl class="dns-summary-grid">
+                  <div class="dns-summary-item dns-summary-item--domain">
+                    <dt>查询域名</dt>
+                    <dd id="dns-result-domain">--</dd>
+                  </div>
+                  <div class="dns-summary-item">
+                    <dt>记录类型</dt>
+                    <dd id="dns-result-type">--</dd>
+                  </div>
+                  <div class="dns-summary-item">
+                    <dt>状态码</dt>
+                    <dd id="dns-result-status">--</dd>
+                  </div>
+                </dl>
+
+                <div class="dns-answer-section">
+                  <div class="dns-answer-heading">
+                    <h4>解析结果</h4>
+                    <span id="dns-answer-count">0 条记录</span>
+                  </div>
+                  <ul class="dns-answer-list" id="dns-answer-list"></ul>
+
+                  <div class="dns-empty-state" id="dns-empty-state" hidden>
+                    <span aria-hidden="true">i</span>
+                    <p id="dns-empty-message">没有找到相关记录。</p>
+                  </div>
+                </div>
+
+                <p
+                  class="visually-hidden"
+                  id="dns-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+            </section>
+
+            <section
+              class="tool-panel"
+              id="panel-subnet"
+              role="tabpanel"
+              aria-labelledby="tab-subnet"
+              tabindex="0"
+              hidden
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">CALCULATE <span>03</span></p>
+                  <h2>IPv4 子网计算</h2>
+                  <p class="panel-description">
+                    输入 IPv4 地址和 CIDR 前缀，计算网络范围。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  本地计算
+                </span>
+              </header>
+
+              <form class="tool-form-card subnet-form" id="subnet-form" novalidate>
+                <fieldset class="subnet-mode-fieldset">
+                  <legend class="visually-hidden">选择输入方式</legend>
+                  <div class="subnet-mode-switch">
+                    <label class="subnet-mode-option">
+                      <input
+                        type="radio"
+                        name="subnet-input-mode"
+                        value="combined"
+                        checked
+                      />
+                      <span>IP / CIDR</span>
+                    </label>
+                    <label class="subnet-mode-option">
+                      <input
+                        type="radio"
+                        name="subnet-input-mode"
+                        value="separate"
+                      />
+                      <span>分别输入</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <div class="field-group" id="subnet-combined-fields">
+                  <label for="subnet-cidr-input">IP 地址 / CIDR 前缀</label>
+                  <div class="input-shell">
+                    <span class="input-prefix" aria-hidden="true">CIDR</span>
+                    <input
+                      id="subnet-cidr-input"
+                      name="subnet-cidr"
+                      type="text"
+                      placeholder="例如：192.168.1.100/24"
+                      autocomplete="off"
+                      spellcheck="false"
+                      maxlength="18"
+                      aria-describedby="subnet-input-hint subnet-error"
+                    />
+                  </div>
+                  <p class="field-hint" id="subnet-input-hint">
+                    在 IP 地址后使用斜杠添加前缀长度，例如 /24。
+                  </p>
+                </div>
+
+                <div class="subnet-fields" id="subnet-separate-fields" hidden>
+                  <div class="field-group">
+                    <label for="subnet-ip-input">IPv4 地址</label>
+                    <div class="input-shell">
+                      <span class="input-prefix" aria-hidden="true">IP</span>
+                      <input
+                        id="subnet-ip-input"
+                        name="subnet-ip"
+                        type="text"
+                        placeholder="例如：192.168.1.10"
+                        autocomplete="off"
+                        inputmode="decimal"
+                        maxlength="15"
+                        aria-describedby="subnet-error"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="field-group">
+                    <label for="subnet-prefix-input">CIDR 前缀长度</label>
+                    <div class="input-shell">
+                      <span class="input-prefix" aria-hidden="true">/</span>
+                      <input
+                        id="subnet-prefix-input"
+                        name="subnet-prefix"
+                        type="text"
+                        placeholder="例如：24"
+                        autocomplete="off"
+                        inputmode="numeric"
+                        maxlength="2"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <p class="field-error" id="subnet-error" role="alert" hidden></p>
+
+                <div class="subnet-examples">
+                  <span>常用示例</span>
+                  <div class="subnet-example-list">
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="192.168.1.100/24"
+                    >
+                      192.168.1.100/24
+                    </button>
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="10.0.0.1/8"
+                    >
+                      10.0.0.1/8
+                    </button>
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="172.16.5.20/16"
+                    >
+                      172.16.5.20/16
+                    </button>
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="192.168.1.1/31"
+                    >
+                      192.168.1.1/31
+                    </button>
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="192.168.1.1/32"
+                    >
+                      192.168.1.1/32
+                    </button>
+                    <button
+                      class="example-button"
+                      type="button"
+                      data-cidr="0.0.0.0/0"
+                    >
+                      0.0.0.0/0
+                    </button>
+                  </div>
+                </div>
+
+                <div class="subnet-form-actions">
+                  <button
+                    class="primary-button"
+                    id="subnet-calculate-button"
+                    type="submit"
+                  >
+                    开始计算
+                    <span aria-hidden="true">→</span>
+                  </button>
+                  <button
+                    class="secondary-button subnet-clear-button"
+                    id="subnet-clear-button"
+                    type="button"
+                  >
+                    清空
+                  </button>
+                </div>
+
+                <p class="ip-privacy-note">
+                  <span aria-hidden="true"></span>
+                  所有计算都在当前浏览器中完成，不会发送 IP 或 CIDR 信息。
+                </p>
+              </form>
+
+              <section
+                class="subnet-results"
+                id="subnet-results"
+                aria-labelledby="subnet-results-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="subnet-results-header">
+                  <div>
+                    <p class="result-label">计算结果</p>
+                    <h3 id="subnet-results-title">IPv4 子网信息</h3>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="copy-subnet-button"
+                    type="button"
+                  >
+                    复制结果
+                  </button>
+                </header>
+
+                <dl class="subnet-result-grid">
+                  <div class="subnet-result-item">
+                    <dt>输入 IP 地址</dt>
+                    <dd id="subnet-result-ip">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>CIDR 前缀</dt>
+                    <dd id="subnet-result-prefix">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>子网掩码</dt>
+                    <dd id="subnet-result-mask">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>通配符掩码</dt>
+                    <dd id="subnet-result-wildcard">--</dd>
+                  </div>
+                  <div class="subnet-result-item subnet-result-item--highlight">
+                    <dt>网络地址</dt>
+                    <dd id="subnet-result-network">--</dd>
+                  </div>
+                  <div class="subnet-result-item subnet-result-item--highlight">
+                    <dt>广播地址</dt>
+                    <dd id="subnet-result-broadcast">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>总地址数量</dt>
+                    <dd id="subnet-result-total">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>可用主机数量</dt>
+                    <dd id="subnet-result-usable">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>第一个可用地址</dt>
+                    <dd id="subnet-result-first">--</dd>
+                  </div>
+                  <div class="subnet-result-item">
+                    <dt>最后一个可用地址</dt>
+                    <dd id="subnet-result-last">--</dd>
+                  </div>
+                </dl>
+
+                <p
+                  class="visually-hidden"
+                  id="subnet-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+            </section>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <p>Network Toolbox</p>
+        <p>使用原生 HTML、CSS 与 JavaScript 构建</p>
+      </footer>
+    </div>
+  </body>
+</html>

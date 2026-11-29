@@ -1,0 +1,896 @@
+// 保存主题名称的键。使用固定名称，刷新页面后才能恢复上次选择。
+const THEME_STORAGE_KEY = "network-toolbox-theme";
+
+const themeToggle = document.querySelector("#theme-toggle");
+const tabButtons = Array.from(document.querySelectorAll('[role="tab"]'));
+const toolPanels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+const ipQueryButton = document.querySelector("#ip-query-button");
+const ipQueryButtonLabel = document.querySelector("#ip-query-button-label");
+const ipLoadingState = document.querySelector("#ip-loading-state");
+const ipErrorState = document.querySelector("#ip-error-state");
+const ipErrorMessage = document.querySelector("#ip-error-message");
+const ipResults = document.querySelector("#ip-results");
+const copyIpButton = document.querySelector("#copy-ip-button");
+const refreshIpButton = document.querySelector("#refresh-ip-button");
+const ipCopyStatus = document.querySelector("#ip-copy-status");
+
+const ipResultValue = document.querySelector("#ip-result-value");
+const ipVersionBadge = document.querySelector("#ip-version-badge");
+const ipResultCountry = document.querySelector("#ip-result-country");
+const ipResultRegion = document.querySelector("#ip-result-region");
+const ipResultCity = document.querySelector("#ip-result-city");
+const ipResultTimezone = document.querySelector("#ip-result-timezone");
+const ipResultNetwork = document.querySelector("#ip-result-network");
+
+const dnsQueryForm = document.querySelector("#dns-query-form");
+const dnsDomainInput = document.querySelector("#domain-name");
+const dnsRecordType = document.querySelector("#dns-record-type");
+const dnsQueryButton = document.querySelector("#dns-query-button");
+const dnsQueryButtonLabel = document.querySelector("#dns-query-button-label");
+const dnsInputError = document.querySelector("#dns-input-error");
+const dnsLoadingState = document.querySelector("#dns-loading-state");
+const dnsErrorState = document.querySelector("#dns-error-state");
+const dnsErrorMessage = document.querySelector("#dns-error-message");
+const dnsResults = document.querySelector("#dns-results");
+const dnsResultDomain = document.querySelector("#dns-result-domain");
+const dnsResultType = document.querySelector("#dns-result-type");
+const dnsResultStatus = document.querySelector("#dns-result-status");
+const dnsAnswerCount = document.querySelector("#dns-answer-count");
+const dnsAnswerList = document.querySelector("#dns-answer-list");
+const dnsEmptyState = document.querySelector("#dns-empty-state");
+const dnsEmptyMessage = document.querySelector("#dns-empty-message");
+const copyDnsButton = document.querySelector("#copy-dns-button");
+const dnsCopyStatus = document.querySelector("#dns-copy-status");
+
+const subnetForm = document.querySelector("#subnet-form");
+const subnetModeInputs = Array.from(
+  document.querySelectorAll('input[name="subnet-input-mode"]')
+);
+const subnetCombinedFields = document.querySelector("#subnet-combined-fields");
+const subnetSeparateFields = document.querySelector("#subnet-separate-fields");
+const subnetCidrInput = document.querySelector("#subnet-cidr-input");
+const subnetIpInput = document.querySelector("#subnet-ip-input");
+const subnetPrefixInput = document.querySelector("#subnet-prefix-input");
+const subnetError = document.querySelector("#subnet-error");
+const subnetExampleButtons = Array.from(
+  document.querySelectorAll("[data-cidr]")
+);
+const subnetClearButton = document.querySelector("#subnet-clear-button");
+const subnetResults = document.querySelector("#subnet-results");
+const copySubnetButton = document.querySelector("#copy-subnet-button");
+const subnetCopyStatus = document.querySelector("#subnet-copy-status");
+
+const subnetResultIp = document.querySelector("#subnet-result-ip");
+const subnetResultPrefix = document.querySelector("#subnet-result-prefix");
+const subnetResultMask = document.querySelector("#subnet-result-mask");
+const subnetResultWildcard = document.querySelector("#subnet-result-wildcard");
+const subnetResultNetwork = document.querySelector("#subnet-result-network");
+const subnetResultBroadcast = document.querySelector("#subnet-result-broadcast");
+const subnetResultTotal = document.querySelector("#subnet-result-total");
+const subnetResultUsable = document.querySelector("#subnet-result-usable");
+const subnetResultFirst = document.querySelector("#subnet-result-first");
+const subnetResultLast = document.querySelector("#subnet-result-last");
+
+// 只保存在当前页面内存中，不写入 LocalStorage，也不发送给本站服务器。
+let currentPublicIp = "";
+let currentDnsResultText = "";
+let currentSubnetResultText = "";
+let isDnsQueryRunning = false;
+
+const DNS_STATUS_NAMES = {
+  0: "NOERROR",
+  1: "FORMERR",
+  2: "SERVFAIL",
+  3: "NXDOMAIN",
+  4: "NOTIMP",
+  5: "REFUSED",
+};
+
+const DNS_TYPE_NAMES = {
+  1: "A",
+  2: "NS",
+  5: "CNAME",
+  6: "SOA",
+  15: "MX",
+  16: "TXT",
+  28: "AAAA",
+};
+
+// api64 与 api.ipify.org 同属 IPify，可同时返回 IPv4 和 IPv6。
+// 当前网络会拒绝 api.ipify.org，因此优先使用兼容地址，并保留原地址作为备用。
+const PUBLIC_IP_ENDPOINTS = [
+  "https://api64.ipify.org?format=json",
+  "https://api.ipify.org?format=json",
+];
+
+// 在同一个超时范围内完成请求和 JSON 读取，避免响应正文卡住加载状态。
+async function fetchJsonWithTimeout(url, options) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(function () {
+    controller.abort();
+  }, 12000);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    const data = response.ok ? await response.json() : null;
+
+    return { response, data };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+// 统一处理三种结果的复制、按钮反馈和失败提示。
+async function copyTextToClipboard(options) {
+  if (!options.text) {
+    return;
+  }
+
+  try {
+    if (!navigator.clipboard) {
+      throw new Error("CLIPBOARD_UNAVAILABLE");
+    }
+
+    await navigator.clipboard.writeText(options.text);
+    options.statusElement.textContent = options.successMessage;
+    options.button.textContent = "已复制";
+  } catch (error) {
+    console.error(options.failureLog + "：", error);
+    options.statusElement.textContent = options.failureMessage;
+    options.button.textContent = "复制失败";
+  }
+
+  window.setTimeout(function () {
+    options.button.textContent = options.defaultLabel;
+  }, 1600);
+}
+
+// 依次尝试 IPify 的可用地址，任意一个成功就返回公网 IP。
+async function fetchPublicIp() {
+  let lastError = null;
+
+  for (const endpoint of PUBLIC_IP_ENDPOINTS) {
+    try {
+      const { response, data } = await fetchJsonWithTimeout(endpoint, {
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        throw new Error("IPIFY_REQUEST_FAILED");
+      }
+
+      const publicIp = typeof data.ip === "string" ? data.ip.trim() : "";
+
+      if (publicIp) {
+        return publicIp;
+      }
+
+      throw new Error("IPIFY_REQUEST_FAILED");
+    } catch (error) {
+      lastError = error;
+    }
+  }
+
+  throw lastError || new Error("IPIFY_REQUEST_FAILED");
+}
+
+// 根据当前主题更新按钮图标、提示文字和辅助技术可读取的标签。
+function updateThemeToggle(theme) {
+  const isDark = theme === "dark";
+
+  themeToggle.setAttribute("aria-pressed", String(isDark));
+  themeToggle.setAttribute(
+    "aria-label",
+    isDark ? "切换为浅色主题" : "切换为深色主题"
+  );
+  themeToggle.title = isDark ? "切换为浅色主题" : "切换为深色主题";
+
+  // 同步浏览器地址栏或状态栏的主题色。
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  themeColor.setAttribute("content", isDark ? "#09101d" : "#f4f7fb");
+}
+
+// 应用主题，并尽量保存用户的选择。保存失败时主题仍会在当前页面生效。
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  updateThemeToggle(theme);
+
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch (error) {
+    // 某些浏览器会禁止 LocalStorage，此时忽略保存错误即可。
+  }
+}
+
+themeToggle.addEventListener("click", function () {
+  const currentTheme = document.documentElement.dataset.theme;
+  setTheme(currentTheme === "dark" ? "light" : "dark");
+});
+
+// 把接口返回的空值统一显示为中文占位文字。
+function formatIpField(value) {
+  if (value === null || value === undefined) {
+    return "暂未提供";
+  }
+
+  const text = String(value).trim();
+  return text || "暂未提供";
+}
+
+// 优先使用接口返回的版本，没有时再根据 IP 中的冒号判断。
+function getIpVersion(publicIp, apiVersion) {
+  if (apiVersion === "IPv4" || apiVersion === "IPv6") {
+    return apiVersion;
+  }
+
+  return publicIp.includes(":") ? "IPv6" : "IPv4";
+}
+
+// 合并运营商和 ASN；如果两者都不存在，就显示统一的空值提示。
+function formatNetworkInfo(ipDetails) {
+  const organization = formatIpField(ipDetails.org);
+  const asn = formatIpField(ipDetails.asn);
+  const hasOrganization = organization !== "暂未提供";
+  const hasAsn = asn !== "暂未提供";
+
+  if (hasOrganization && hasAsn && !organization.includes(asn)) {
+    return organization + " · " + asn;
+  }
+
+  if (hasOrganization) {
+    return organization;
+  }
+
+  return hasAsn ? asn : "暂未提供";
+}
+
+// 更新按钮的加载样式，避免用户在请求过程中重复点击。
+function setIpLoading(isLoading) {
+  ipQueryButton.disabled = isLoading;
+  ipQueryButton.classList.toggle("is-loading", isLoading);
+  ipQueryButton.setAttribute("aria-busy", String(isLoading));
+  ipQueryButtonLabel.textContent = isLoading
+    ? "正在查询..."
+    : "查询我的公网 IP";
+}
+
+// 将查询结果写入页面，全部使用 textContent，避免把接口内容当作 HTML 执行。
+function renderIpResults(publicIp, ipDetails) {
+  currentPublicIp = publicIp;
+  ipResultValue.textContent = publicIp;
+  ipVersionBadge.textContent = getIpVersion(publicIp, ipDetails.version);
+  ipResultCountry.textContent = formatIpField(
+    ipDetails.country_name || ipDetails.country
+  );
+  ipResultRegion.textContent = formatIpField(ipDetails.region);
+  ipResultCity.textContent = formatIpField(ipDetails.city);
+  ipResultTimezone.textContent = formatIpField(ipDetails.timezone);
+  ipResultNetwork.textContent = formatNetworkInfo(ipDetails);
+
+  ipLoadingState.hidden = true;
+  ipErrorState.hidden = true;
+  ipResults.hidden = false;
+}
+
+// 根据错误类型显示中文提示，具体技术错误只输出到浏览器控制台。
+function getIpErrorMessage(error) {
+  if (error.name === "AbortError") {
+    return "公网 IP 查询超时，请检查网络后重试。";
+  }
+
+  if (error.message === "IPIFY_REQUEST_FAILED") {
+    return "获取公网 IP 失败，请检查网络连接后重试。";
+  }
+
+  if (
+    error.message === "IPAPI_REQUEST_FAILED" ||
+    error.message === "IPAPI_RESPONSE_ERROR"
+  ) {
+    return "已获取公网 IP，但暂时无法获取地理位置信息，请稍后重试。";
+  }
+
+  if (error instanceof TypeError) {
+    return "网络连接失败，请检查网络是否可用后重试。";
+  }
+
+  return "查询失败，请稍后重试。";
+}
+
+// 依次请求公网 IP 和 IP 详情。请求直接由浏览器发往第三方接口。
+async function queryPublicIp() {
+  ipQueryButton.disabled = true;
+  setIpLoading(true);
+  currentPublicIp = "";
+  ipCopyStatus.textContent = "";
+  copyIpButton.textContent = "复制 IP";
+  ipErrorState.hidden = true;
+  ipResults.hidden = true;
+  ipLoadingState.hidden = false;
+
+  try {
+    const publicIp = await fetchPublicIp();
+
+    // IPv6 地址中的冒号需要编码，才能安全地放进请求路径。
+    const detailsUrl =
+      "https://ipapi.co/" + encodeURIComponent(publicIp) + "/json/";
+    const { response: detailsResponse, data: ipDetails } =
+      await fetchJsonWithTimeout(detailsUrl, {
+        cache: "no-store",
+      });
+
+    if (!detailsResponse.ok) {
+      throw new Error("IPAPI_REQUEST_FAILED");
+    }
+
+    if (!ipDetails || typeof ipDetails !== "object" || ipDetails.error) {
+      throw new Error("IPAPI_RESPONSE_ERROR");
+    }
+
+    renderIpResults(publicIp, ipDetails);
+  } catch (error) {
+    console.error("公网 IP 查询失败：", error);
+    ipLoadingState.hidden = true;
+    ipResults.hidden = true;
+    ipErrorMessage.textContent = getIpErrorMessage(error);
+    ipErrorState.hidden = false;
+  } finally {
+    setIpLoading(false);
+  }
+}
+
+// 只复制当前结果中的 IP，不读取或保存其他用户信息。
+function copyPublicIp() {
+  return copyTextToClipboard({
+    text: currentPublicIp,
+    button: copyIpButton,
+    statusElement: ipCopyStatus,
+    successMessage: "公网 IP 已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择公网 IP 地址。",
+    failureLog: "复制公网 IP 失败",
+    defaultLabel: "复制 IP",
+  });
+}
+
+ipQueryButton.addEventListener("click", queryPublicIp);
+refreshIpButton.addEventListener("click", queryPublicIp);
+copyIpButton.addEventListener("click", copyPublicIp);
+
+// 去掉首尾空白和可选的末尾句点，并统一转换为小写。
+function normalizeDnsDomain(value) {
+  return value.trim().toLowerCase().replace(/\.$/, "");
+}
+
+// 校验常见公网域名格式，阻止网址、路径和明显无效的标签。
+function isValidDnsDomain(domain) {
+  if (domain.length === 0 || domain.length > 253) {
+    return false;
+  }
+
+  if (!domain.includes(".")) {
+    return false;
+  }
+
+  const labels = domain.split(".");
+  return labels.every(function (label) {
+    return (
+      label.length > 0 &&
+      label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+    );
+  });
+}
+
+function showDnsInputError(message) {
+  dnsInputError.textContent = message;
+  dnsInputError.hidden = false;
+  dnsDomainInput.setAttribute("aria-invalid", "true");
+  dnsDomainInput.focus();
+}
+
+function clearDnsInputError() {
+  dnsInputError.hidden = true;
+  dnsInputError.textContent = "";
+  dnsDomainInput.removeAttribute("aria-invalid");
+}
+
+function setDnsLoading(isLoading) {
+  dnsQueryButton.disabled =
+    isLoading || dnsDomainInput.value.trim().length === 0;
+  dnsQueryButton.classList.toggle("is-loading", isLoading);
+  dnsQueryButton.setAttribute("aria-busy", String(isLoading));
+  dnsQueryButtonLabel.textContent = isLoading ? "正在查询..." : "查询 DNS";
+}
+
+// 输入或记录类型变化后，旧结果不再对应当前条件，因此立即隐藏旧结果。
+function clearDnsResultState() {
+  currentDnsResultText = "";
+  dnsCopyStatus.textContent = "";
+  dnsErrorState.hidden = true;
+  dnsResults.hidden = true;
+  copyDnsButton.textContent = "复制结果";
+}
+
+function formatDnsStatus(status) {
+  const statusName = DNS_STATUS_NAMES[status] || "未知状态";
+  return status + " (" + statusName + ")";
+}
+
+function getDnsEmptyMessage(status, recordType) {
+  if (status === 3) {
+    return "域名不存在（NXDOMAIN），没有找到 " + recordType + " 记录。";
+  }
+
+  if (status !== 0) {
+    return "DNS 服务返回了 " + formatDnsStatus(status) + "，没有可用记录。";
+  }
+
+  return "没有找到 " + recordType + " 记录，这是正常的 DNS 查询结果。";
+}
+
+// 每条 DNS 记录都通过创建元素和 textContent 展示，不执行接口内容。
+function renderDnsResults(domain, recordType, status, answers) {
+  dnsResultDomain.textContent = domain;
+  dnsResultType.textContent = recordType;
+  dnsResultStatus.textContent = formatDnsStatus(status);
+  dnsAnswerList.replaceChildren();
+
+  const copyLines = [
+    "Network Toolbox - DNS 查询结果",
+    "查询域名：" + domain,
+    "记录类型：" + recordType,
+    "状态码：" + formatDnsStatus(status),
+    "解析结果：",
+  ];
+
+  if (answers.length === 0) {
+    const emptyMessage = getDnsEmptyMessage(status, recordType);
+    dnsEmptyMessage.textContent = emptyMessage;
+    dnsEmptyState.hidden = false;
+    dnsAnswerCount.textContent = "0 条记录";
+    copyLines.push(emptyMessage);
+  } else {
+    dnsEmptyState.hidden = true;
+    dnsAnswerCount.textContent = answers.length + " 条记录";
+
+    answers.forEach(function (answer, index) {
+      const record = answer && typeof answer === "object" ? answer : {};
+      const type = formatDnsRecordType(record.type, recordType);
+      const name = formatDnsField(record.name, domain);
+      const data = formatDnsField(record.data, "暂未提供记录内容");
+      const ttl = formatDnsField(record.TTL, "");
+
+      const item = document.createElement("li");
+      item.className = "dns-answer-item";
+
+      const meta = document.createElement("div");
+      meta.className = "dns-answer-meta";
+
+      const typeBadge = document.createElement("span");
+      typeBadge.className = "dns-record-type";
+      typeBadge.textContent = type;
+
+      const nameText = document.createElement("span");
+      nameText.className = "dns-record-name";
+      nameText.textContent = name;
+
+      meta.append(typeBadge, nameText);
+
+      if (ttl) {
+        const ttlBadge = document.createElement("span");
+        ttlBadge.className = "dns-record-ttl";
+        ttlBadge.textContent = "TTL " + ttl + " 秒";
+        meta.append(ttlBadge);
+      }
+
+      const dataText = document.createElement("p");
+      dataText.className = "dns-answer-data";
+      dataText.textContent = data;
+
+      item.append(meta, dataText);
+      dnsAnswerList.append(item);
+
+      copyLines.push(
+        index +
+          1 +
+          ". " +
+          type +
+          " | " +
+          name +
+          (ttl ? " | TTL " + ttl + " 秒" : "") +
+          " | " +
+          data
+      );
+    });
+  }
+
+  currentDnsResultText = copyLines.join("\n");
+  dnsCopyStatus.textContent = "";
+  copyDnsButton.textContent = "复制结果";
+  dnsLoadingState.hidden = true;
+  dnsErrorState.hidden = true;
+  dnsResults.hidden = false;
+}
+
+function formatDnsField(value, fallback) {
+  if (value === null || value === undefined) {
+    return fallback;
+  }
+
+  const text = String(value).trim();
+  return text || fallback;
+}
+
+// Cloudflare 的 Answer.type 可能是数字，这里转换成常见的可读记录类型。
+function formatDnsRecordType(value, fallback) {
+  const rawType = formatDnsField(value, "").toUpperCase();
+
+  if (DNS_TYPE_NAMES[rawType]) {
+    return DNS_TYPE_NAMES[rawType];
+  }
+
+  return rawType || fallback;
+}
+
+function getDnsErrorMessage(error) {
+  if (error.name === "AbortError") {
+    return "DNS 查询超时，请检查网络后重试。";
+  }
+
+  if (error.message === "DNS_HTTP_ERROR") {
+    return "DNS 服务返回了错误状态，请稍后重试。";
+  }
+
+  if (error.message === "DNS_RESPONSE_ERROR") {
+    return "DNS 服务返回了无法识别的数据，请稍后重试。";
+  }
+
+  if (error instanceof TypeError) {
+    return "网络连接失败，请检查网络是否可用后重试。";
+  }
+
+  return "DNS 查询失败，请稍后重试。";
+}
+
+// 使用 Cloudflare DoH JSON 接口查询指定域名的记录类型。
+async function queryDns(event) {
+  event.preventDefault();
+
+  if (isDnsQueryRunning) {
+    return;
+  }
+
+  const domain = normalizeDnsDomain(dnsDomainInput.value);
+  const recordType = dnsRecordType.value;
+
+  if (!isValidDnsDomain(domain)) {
+    showDnsInputError(
+      "请输入有效域名，例如 example.com，不要包含协议或路径。"
+    );
+    return;
+  }
+
+  dnsDomainInput.value = domain;
+  clearDnsInputError();
+  clearDnsResultState();
+  dnsErrorState.hidden = true;
+  dnsLoadingState.hidden = false;
+  isDnsQueryRunning = true;
+  dnsDomainInput.disabled = true;
+  dnsRecordType.disabled = true;
+  setDnsLoading(true);
+
+  try {
+    const requestUrl = new URL("https://cloudflare-dns.com/dns-query");
+    requestUrl.searchParams.set("name", domain);
+    requestUrl.searchParams.set("type", recordType);
+
+    const { response, data: dnsData } = await fetchJsonWithTimeout(requestUrl, {
+      headers: {
+        Accept: "application/dns-json",
+      },
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error("DNS_HTTP_ERROR");
+    }
+
+    if (!dnsData || typeof dnsData !== "object") {
+      throw new Error("DNS_RESPONSE_ERROR");
+    }
+
+    const status = Number(dnsData.Status);
+
+    if (
+      dnsData.Status === null ||
+      dnsData.Status === undefined ||
+      dnsData.Status === "" ||
+      !Number.isInteger(status) ||
+      status < 0
+    ) {
+      throw new Error("DNS_RESPONSE_ERROR");
+    }
+
+    const answers = Array.isArray(dnsData.Answer) ? dnsData.Answer : [];
+    renderDnsResults(domain, recordType, status, answers);
+  } catch (error) {
+    console.error("DNS 查询失败：", error);
+    dnsLoadingState.hidden = true;
+    dnsResults.hidden = true;
+    dnsErrorMessage.textContent = getDnsErrorMessage(error);
+    dnsErrorState.hidden = false;
+  } finally {
+    isDnsQueryRunning = false;
+    dnsDomainInput.disabled = false;
+    dnsRecordType.disabled = false;
+    setDnsLoading(false);
+  }
+}
+
+// 复制当前 DNS 查询摘要和全部解析记录。
+function copyDnsResults() {
+  return copyTextToClipboard({
+    text: currentDnsResultText,
+    button: copyDnsButton,
+    statusElement: dnsCopyStatus,
+    successMessage: "DNS 查询结果已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择查询结果。",
+    failureLog: "复制 DNS 查询结果失败",
+    defaultLabel: "复制结果",
+  });
+}
+
+dnsQueryForm.addEventListener("submit", queryDns);
+dnsDomainInput.addEventListener("input", function () {
+  if (isDnsQueryRunning) {
+    return;
+  }
+
+  clearDnsInputError();
+  clearDnsResultState();
+  setDnsLoading(false);
+});
+dnsRecordType.addEventListener("change", clearDnsResultState);
+copyDnsButton.addEventListener("click", copyDnsResults);
+
+// 返回当前选择的 IPv4 输入方式。
+function getSubnetInputMode() {
+  const selectedMode = subnetModeInputs.find(function (input) {
+    return input.checked;
+  });
+
+  return selectedMode ? selectedMode.value : "combined";
+}
+
+function getSubnetInputElements() {
+  return getSubnetInputMode() === "combined"
+    ? [subnetCidrInput]
+    : [subnetIpInput, subnetPrefixInput];
+}
+
+function clearSubnetError() {
+  subnetError.hidden = true;
+  subnetError.textContent = "";
+  [subnetCidrInput, subnetIpInput, subnetPrefixInput].forEach(function (input) {
+    input.removeAttribute("aria-invalid");
+  });
+}
+
+function showSubnetError(message, invalidInputs) {
+  subnetError.textContent = message;
+  subnetError.hidden = false;
+  const inputs = invalidInputs || getSubnetInputElements();
+
+  inputs.forEach(function (input) {
+    input.setAttribute("aria-invalid", "true");
+  });
+
+  inputs[0].focus();
+}
+
+// 输入方式切换后，隐藏旧结果，避免用户误读过期的计算数据。
+function setSubnetMode(mode) {
+  subnetModeInputs.forEach(function (input) {
+    input.checked = input.value === mode;
+  });
+
+  subnetCombinedFields.hidden = mode !== "combined";
+  subnetSeparateFields.hidden = mode !== "separate";
+  clearSubnetError();
+  subnetResults.hidden = true;
+  currentSubnetResultText = "";
+}
+
+// 读取当前输入方式并完成全部 IPv4 子网计算。
+function calculateSubnet(event) {
+  if (event) {
+    event.preventDefault();
+  }
+
+  clearSubnetError();
+  const mode = getSubnetInputMode();
+  let addressText = "";
+  let prefixText = "";
+
+  if (mode === "combined") {
+    const combined = subnetCidrInput.value.trim();
+
+    if (!combined) {
+      showSubnetError("请输入 IP 地址和 CIDR 前缀，例如 192.168.1.100/24。");
+      return;
+    }
+
+    const parts = combined.split("/");
+
+    if (parts.length !== 2) {
+      showSubnetError("请输入“IP地址/前缀长度”格式，例如 192.168.1.100/24。");
+      return;
+    }
+
+    addressText = parts[0].trim();
+    prefixText = parts[1].trim();
+  } else {
+    addressText = subnetIpInput.value.trim();
+    prefixText = subnetPrefixInput.value.trim();
+
+    if (!addressText || !prefixText) {
+      showSubnetError("请同时填写 IPv4 地址和 CIDR 前缀长度。", [
+        subnetIpInput,
+        subnetPrefixInput,
+      ]);
+      return;
+    }
+  }
+
+  const addressValue = SubnetCalculator.parseIPv4Address(addressText);
+
+  if (addressValue === null) {
+    showSubnetError(
+      "IPv4 地址无效，请使用四个 0 到 255 的十进制数字，例如 192.168.1.10。",
+      [mode === "combined" ? subnetCidrInput : subnetIpInput]
+    );
+    return;
+  }
+
+  const prefix = SubnetCalculator.parseCidrPrefix(prefixText);
+
+  if (prefix === null) {
+    showSubnetError("CIDR 前缀必须是 0 到 32 之间的整数。", [
+      mode === "combined" ? subnetCidrInput : subnetPrefixInput,
+    ]);
+    return;
+  }
+
+  const result = SubnetCalculator.calculateSubnet(addressValue, prefix);
+
+  subnetResultIp.textContent = result.ip;
+  subnetResultPrefix.textContent = result.prefix;
+  subnetResultMask.textContent = result.mask;
+  subnetResultWildcard.textContent = result.wildcard;
+  subnetResultNetwork.textContent = result.network;
+  subnetResultBroadcast.textContent = result.broadcast;
+  subnetResultTotal.textContent = result.total;
+  subnetResultUsable.textContent = result.usable;
+  subnetResultFirst.textContent = result.first;
+  subnetResultLast.textContent = result.last;
+
+  currentSubnetResultText = [
+    "Network Toolbox - IPv4 子网计算结果",
+    "输入 IP 地址：" + result.ip,
+    "CIDR 前缀：" + result.prefix,
+    "子网掩码：" + result.mask,
+    "通配符掩码：" + result.wildcard,
+    "网络地址：" + result.network,
+    "广播地址：" + result.broadcast,
+    "总地址数量：" + result.total,
+    "可用主机数量：" + result.usable,
+    "第一个可用地址：" + result.first,
+    "最后一个可用地址：" + result.last,
+  ].join("\n");
+
+  subnetCopyStatus.textContent = "";
+  copySubnetButton.textContent = "复制结果";
+  subnetResults.hidden = false;
+}
+
+function resetSubnet() {
+  subnetForm.reset();
+  setSubnetMode("combined");
+  subnetResults.hidden = true;
+  currentSubnetResultText = "";
+  subnetCidrInput.focus();
+}
+
+// 复制当前计算结果，不会发送或保存任何输入。
+function copySubnetResults() {
+  return copyTextToClipboard({
+    text: currentSubnetResultText,
+    button: copySubnetButton,
+    statusElement: subnetCopyStatus,
+    successMessage: "IPv4 子网计算结果已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择计算结果。",
+    failureLog: "复制 IPv4 子网计算结果失败",
+    defaultLabel: "复制结果",
+  });
+}
+
+subnetForm.addEventListener("submit", calculateSubnet);
+subnetModeInputs.forEach(function (input) {
+  input.addEventListener("change", function () {
+    setSubnetMode(input.value);
+  });
+});
+[subnetCidrInput, subnetIpInput, subnetPrefixInput].forEach(function (input) {
+  input.addEventListener("input", function () {
+    clearSubnetError();
+    subnetResults.hidden = true;
+    currentSubnetResultText = "";
+  });
+});
+subnetExampleButtons.forEach(function (button) {
+  button.addEventListener("click", function () {
+    setSubnetMode("combined");
+    subnetCidrInput.value = button.dataset.cidr;
+    calculateSubnet();
+  });
+});
+subnetClearButton.addEventListener("click", resetSubnet);
+copySubnetButton.addEventListener("click", copySubnetResults);
+
+// 切换标签时，同时更新按钮状态、可见面板和键盘焦点顺序。
+function activateTab(selectedTab) {
+  tabButtons.forEach(function (tab) {
+    const isSelected = tab === selectedTab;
+
+    tab.setAttribute("aria-selected", String(isSelected));
+    tab.tabIndex = isSelected ? 0 : -1;
+
+    const panel = document.querySelector(
+      "#" + tab.getAttribute("aria-controls")
+    );
+    panel.hidden = !isSelected;
+    panel.classList.toggle("is-active", isSelected);
+  });
+}
+
+tabButtons.forEach(function (tab) {
+  tab.addEventListener("click", function () {
+    activateTab(tab);
+  });
+});
+
+// 支持用方向键、Home 和 End 在工具导航之间切换。
+tabButtons.forEach(function (tab, index) {
+  tab.addEventListener("keydown", function (event) {
+    let nextIndex = index;
+
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % tabButtons.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + tabButtons.length) % tabButtons.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabButtons.length - 1;
+    } else {
+      return;
+    }
+
+    event.preventDefault();
+    activateTab(tabButtons[nextIndex]);
+    tabButtons[nextIndex].focus();
+  });
+});
+
+// 页面加载时同步主题按钮状态，工具内容默认显示第一个面板。
+updateThemeToggle(document.documentElement.dataset.theme || "light");
+activateTab(tabButtons[0]);
+
+// 开发期结构检查：如果页面缺少工具入口或面板，就在控制台给出提示。
+if (tabButtons.length !== 3 || toolPanels.length !== 3) {
+  console.warn("工具导航或面板数量与预期不一致，请检查 index.html。");
+}
