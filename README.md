@@ -14,8 +14,10 @@ network-toolbox/
 │   ├── index.html
 │   ├── style.css
 │   ├── app.js
+│   ├── ip-lookup.js
 │   └── subnet.js
 ├── tests/
+│   ├── ip-lookup.test.js
 │   └── subnet.test.js
 ├── AGENTS.md
 └── README.md
@@ -51,5 +53,5 @@ python3 -m http.server 8000 --directory docs
 项目测试使用 Node.js 内置测试运行器，不需要安装依赖：
 
 ```bash
-node --test tests/subnet.test.js
+node --test tests/*.test.js
 ```

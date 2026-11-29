@@ -743,6 +743,96 @@ input:focus-visible,
   place-items: center;
 }
 
+.ip-diagnostic-actions {
+  margin-top: 12px;
+}
+
+.ip-diagnostics {
+  margin-top: 14px;
+  padding-top: 14px;
+  color: var(--text);
+  border-top: 1px solid color-mix(in srgb, var(--danger) 18%, var(--border));
+}
+
+.ip-diagnostics-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ip-diagnostics-header h4 {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.ip-diagnostic-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-diagnostic-item {
+  padding: 12px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.ip-diagnostic-item-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ip-diagnostic-item-header strong {
+  font-size: 0.78rem;
+}
+
+.ip-diagnostic-result {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.ip-diagnostic-result.is-success {
+  color: var(--accent-two);
+  background: var(--accent-two-soft);
+}
+
+.ip-diagnostic-details {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 5px 10px;
+  margin: 10px 0 0;
+  font-size: 0.69rem;
+  line-height: 1.55;
+}
+
+.ip-diagnostic-details dt {
+  color: var(--text-faint);
+}
+
+.ip-diagnostic-details dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.ip-diagnostics-note {
+  margin: 12px 0 0;
+  color: var(--text-faint);
+  font-size: 0.68rem;
+  line-height: 1.6;
+}
+
 .ip-results,
 .dns-results,
 .subnet-results {
@@ -1748,6 +1838,15 @@ input:focus-visible,
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+
+  .ip-diagnostics-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .ip-diagnostic-details {
+    grid-template-columns: 1fr;
   }
 
   .ip-primary-result {

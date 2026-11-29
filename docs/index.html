@@ -31,6 +31,7 @@
 
     <link rel="stylesheet" href="./style.css" />
     <script src="./subnet.js" defer></script>
+    <script src="./ip-lookup.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -240,6 +241,47 @@
                   <p id="ip-error-message">
                     暂时无法获取信息，请检查网络后重试。
                   </p>
+
+                  <div
+                    class="ip-diagnostic-actions"
+                    id="ip-diagnostic-actions"
+                    hidden
+                  >
+                    <button
+                      class="secondary-button"
+                      id="show-ip-diagnostics-button"
+                      type="button"
+                      aria-expanded="false"
+                      aria-controls="ip-diagnostics"
+                    >
+                      查看诊断详情
+                    </button>
+                  </div>
+
+                  <div class="ip-diagnostics" id="ip-diagnostics" hidden>
+                    <div class="ip-diagnostics-header">
+                      <h4>公网 IP 接口诊断</h4>
+                      <button
+                        class="secondary-button"
+                        id="copy-ip-diagnostics-button"
+                        type="button"
+                      >
+                        复制诊断信息
+                      </button>
+                    </div>
+                    <ol
+                      class="ip-diagnostic-list"
+                      id="ip-diagnostic-list"
+                    ></ol>
+                    <p class="ip-diagnostics-note">
+                      诊断仅保留本次查询，不记录公网 IP，也不会保存请求历史。
+                    </p>
+                    <p
+                      class="visually-hidden"
+                      id="ip-diagnostics-copy-status"
+                      aria-live="polite"
+                    ></p>
+                  </div>
                 </div>
               </div>
 

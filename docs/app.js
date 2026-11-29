@@ -10,6 +10,18 @@ const ipQueryButtonLabel = document.querySelector("#ip-query-button-label");
 const ipLoadingState = document.querySelector("#ip-loading-state");
 const ipErrorState = document.querySelector("#ip-error-state");
 const ipErrorMessage = document.querySelector("#ip-error-message");
+const ipDiagnosticActions = document.querySelector("#ip-diagnostic-actions");
+const showIpDiagnosticsButton = document.querySelector(
+  "#show-ip-diagnostics-button"
+);
+const ipDiagnostics = document.querySelector("#ip-diagnostics");
+const ipDiagnosticList = document.querySelector("#ip-diagnostic-list");
+const copyIpDiagnosticsButton = document.querySelector(
+  "#copy-ip-diagnostics-button"
+);
+const ipDiagnosticsCopyStatus = document.querySelector(
+  "#ip-diagnostics-copy-status"
+);
 const ipResults = document.querySelector("#ip-results");
 const copyIpButton = document.querySelector("#copy-ip-button");
 const refreshIpButton = document.querySelector("#refresh-ip-button");
@@ -98,6 +110,7 @@ let currentPublicIp = "";
 let currentDnsResultText = "";
 let currentDnsComparisonText = "";
 let currentSubnetResultText = "";
+let currentIpDiagnostics = [];
 let currentIpLookupId = 0;
 let isDnsQueryRunning = false;
 let isDnsComparisonRunning = false;
@@ -139,24 +152,8 @@ const DNS_PROVIDERS = [
   },
 ];
 
-// 优先使用 IPify；部分移动网络会阻断 IPify，因此加入现有 ipapi.co 的纯文本备用接口。
-const PUBLIC_IP_ENDPOINTS = [
-  {
-    url: "https://api64.ipify.org?format=json",
-    format: "json",
-  },
-  {
-    url: "https://ipapi.co/ip/",
-    format: "text",
-  },
-  {
-    url: "https://api.ipify.org?format=json",
-    format: "json",
-  },
-];
-
 // 在同一个超时范围内完成请求和正文读取，避免响应正文卡住加载状态。
-async function fetchBodyWithTimeout(url, options, bodyFormat) {
+async function fetchJsonWithTimeout(url, options) {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(function () {
     controller.abort();
@@ -167,24 +164,12 @@ async function fetchBodyWithTimeout(url, options, bodyFormat) {
       ...options,
       signal: controller.signal,
     });
-    const data = response.ok
-      ? bodyFormat === "text"
-        ? await response.text()
-        : await response.json()
-      : null;
+    const data = response.ok ? await response.json() : null;
 
     return { response, data };
   } finally {
     window.clearTimeout(timeoutId);
   }
-}
-
-function fetchJsonWithTimeout(url, options) {
-  return fetchBodyWithTimeout(url, options, "json");
-}
-
-function fetchTextWithTimeout(url, options) {
-  return fetchBodyWithTimeout(url, options, "text");
 }
 
 // 统一处理三种结果的复制、按钮反馈和失败提示。
@@ -212,43 +197,18 @@ async function copyTextToClipboard(options) {
   }, 1600);
 }
 
-// 依次尝试 IPify 的可用地址，任意一个成功就返回公网 IP。
+// 调用可测试的 IP 查询模块，并保存本次接口诊断。
 async function fetchPublicIp() {
-  let lastError = null;
+  const result = await IpLookup.lookupPublicIp();
+  currentIpDiagnostics = result.diagnostics;
 
-  for (const endpoint of PUBLIC_IP_ENDPOINTS) {
-    try {
-      const request =
-        endpoint.format === "text"
-          ? fetchTextWithTimeout
-          : fetchJsonWithTimeout;
-      const { response, data } = await request(endpoint.url, {
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        throw new Error("IPIFY_REQUEST_FAILED");
-      }
-
-      let publicIp = "";
-
-      if (endpoint.format === "text") {
-        publicIp = String(data || "").trim();
-      } else if (data && typeof data.ip === "string") {
-        publicIp = data.ip.trim();
-      }
-
-      if (publicIp) {
-        return publicIp;
-      }
-
-      throw new Error("IPIFY_REQUEST_FAILED");
-    } catch (error) {
-      lastError = error;
-    }
+  if (result.publicIp) {
+    return result.publicIp;
   }
 
-  throw lastError || new Error("IPIFY_REQUEST_FAILED");
+  const error = new Error("IP_ENDPOINTS_FAILED");
+  error.diagnostics = result.diagnostics;
+  throw error;
 }
 
 // 根据当前主题更新按钮图标、提示文字和辅助技术可读取的标签。
@@ -376,6 +336,10 @@ function getIpErrorMessage(error) {
     return "公网 IP 查询超时，请检查网络后重试。";
   }
 
+  if (error.message === "IP_ENDPOINTS_FAILED") {
+    return "所有公网 IP 接口均不可用，请查看诊断详情或稍后重试。";
+  }
+
   if (error.message === "IPIFY_REQUEST_FAILED") {
     return "获取公网 IP 失败，请检查网络连接后重试。";
   }
@@ -385,6 +349,164 @@ function getIpErrorMessage(error) {
   }
 
   return "查询失败，请稍后重试。";
+}
+
+function resetIpDiagnostics() {
+  currentIpDiagnostics = [];
+  ipDiagnosticList.replaceChildren();
+  ipDiagnosticActions.hidden = true;
+  ipDiagnostics.hidden = true;
+  showIpDiagnosticsButton.textContent = "查看诊断详情";
+  showIpDiagnosticsButton.setAttribute("aria-expanded", "false");
+  ipDiagnosticsCopyStatus.textContent = "";
+  copyIpDiagnosticsButton.textContent = "复制诊断信息";
+}
+
+function getIpDiagnosticErrorLabel(errorType) {
+  const labels = {
+    network: "网络连接失败 / CORS 或浏览器拦截",
+    timeout: "请求超时",
+    http: "HTTP 错误",
+    json: "JSON 格式错误",
+    "invalid-ip": "返回 IP 地址无效",
+    unknown: "其他错误",
+  };
+
+  return labels[errorType] || "其他错误";
+}
+
+function formatIpDiagnosticTime(startedAt) {
+  const date = new Date(startedAt);
+
+  if (Number.isNaN(date.getTime())) {
+    return "未知";
+  }
+
+  return date.toLocaleString("zh-CN", {
+    hour12: false,
+  });
+}
+
+function appendIpDiagnosticRow(details, label, value) {
+  const term = document.createElement("dt");
+  term.textContent = label;
+
+  const description = document.createElement("dd");
+  description.textContent = value;
+
+  details.append(term, description);
+}
+
+// 诊断只展示本次三个接口的请求结果，不包含公网 IP。
+function renderIpDiagnostics(diagnostics) {
+  currentIpDiagnostics = diagnostics;
+  ipDiagnosticList.replaceChildren();
+
+  diagnostics.forEach(function (diagnostic) {
+    const item = document.createElement("li");
+    item.className = "ip-diagnostic-item";
+
+    const header = document.createElement("div");
+    header.className = "ip-diagnostic-item-header";
+
+    const name = document.createElement("strong");
+    name.textContent = diagnostic.endpointName;
+
+    const result = document.createElement("span");
+    result.className =
+      "ip-diagnostic-result" + (diagnostic.success ? " is-success" : "");
+    result.textContent = diagnostic.success ? "成功" : "失败";
+
+    header.append(name, result);
+
+    const details = document.createElement("dl");
+    details.className = "ip-diagnostic-details";
+    appendIpDiagnosticRow(details, "请求地址", diagnostic.endpointUrl);
+    appendIpDiagnosticRow(
+      details,
+      "开始时间",
+      formatIpDiagnosticTime(diagnostic.startedAt)
+    );
+    appendIpDiagnosticRow(details, "请求耗时", diagnostic.durationMs + " ms");
+    appendIpDiagnosticRow(
+      details,
+      "HTTP 状态",
+      diagnostic.httpStatus === null
+        ? "未取得"
+        : String(diagnostic.httpStatus)
+    );
+
+    if (!diagnostic.success) {
+      appendIpDiagnosticRow(
+        details,
+        "失败类型",
+        getIpDiagnosticErrorLabel(diagnostic.errorType)
+      );
+      appendIpDiagnosticRow(
+        details,
+        "错误信息",
+        diagnostic.errorMessage || "未知错误"
+      );
+    }
+
+    item.append(header, details);
+    ipDiagnosticList.append(item);
+  });
+
+  ipDiagnosticActions.hidden = diagnostics.length === 0;
+  ipDiagnostics.hidden = true;
+  showIpDiagnosticsButton.textContent = "查看诊断详情";
+  showIpDiagnosticsButton.setAttribute("aria-expanded", "false");
+  ipDiagnosticsCopyStatus.textContent = "";
+}
+
+function getIpDiagnosticsText() {
+  const lines = ["Network Toolbox - 公网 IP 接口诊断"];
+
+  currentIpDiagnostics.forEach(function (diagnostic) {
+    lines.push("");
+    lines.push("接口：" + diagnostic.endpointName);
+    lines.push("地址：" + diagnostic.endpointUrl);
+    lines.push("开始时间：" + formatIpDiagnosticTime(diagnostic.startedAt));
+    lines.push("请求耗时：" + diagnostic.durationMs + " ms");
+    lines.push(
+      "HTTP 状态：" +
+        (diagnostic.httpStatus === null
+          ? "未取得"
+          : diagnostic.httpStatus)
+    );
+    lines.push("结果：" + (diagnostic.success ? "成功" : "失败"));
+
+    if (!diagnostic.success) {
+      lines.push(
+        "失败类型：" + getIpDiagnosticErrorLabel(diagnostic.errorType)
+      );
+      lines.push("错误信息：" + (diagnostic.errorMessage || "未知错误"));
+    }
+  });
+
+  return lines.join("\n");
+}
+
+function toggleIpDiagnostics() {
+  const willOpen = ipDiagnostics.hidden;
+  ipDiagnostics.hidden = !willOpen;
+  showIpDiagnosticsButton.textContent = willOpen
+    ? "收起诊断详情"
+    : "查看诊断详情";
+  showIpDiagnosticsButton.setAttribute("aria-expanded", String(willOpen));
+}
+
+function copyIpDiagnostics() {
+  return copyTextToClipboard({
+    text: getIpDiagnosticsText(),
+    button: copyIpDiagnosticsButton,
+    statusElement: ipDiagnosticsCopyStatus,
+    successMessage: "公网 IP 接口诊断已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择诊断信息。",
+    failureLog: "复制公网 IP 接口诊断失败",
+    defaultLabel: "复制诊断信息",
+  });
 }
 
 function getIpGeoErrorMessage(error) {
@@ -450,6 +572,7 @@ async function queryPublicIp() {
   ipQueryButton.disabled = true;
   setIpLoading(true);
   currentPublicIp = "";
+  resetIpDiagnostics();
   resetIpDetails();
   setIpGeoStatus("idle", "");
   ipCopyStatus.textContent = "";
@@ -477,6 +600,10 @@ async function queryPublicIp() {
     ipResults.hidden = true;
     ipErrorMessage.textContent = getIpErrorMessage(error);
     ipErrorState.hidden = false;
+
+    if (error.diagnostics && error.diagnostics.length > 0) {
+      renderIpDiagnostics(error.diagnostics);
+    }
   } finally {
     if (lookupId === currentIpLookupId) {
       setIpLoading(false);
@@ -500,6 +627,8 @@ function copyPublicIp() {
 ipQueryButton.addEventListener("click", queryPublicIp);
 refreshIpButton.addEventListener("click", queryPublicIp);
 copyIpButton.addEventListener("click", copyPublicIp);
+showIpDiagnosticsButton.addEventListener("click", toggleIpDiagnostics);
+copyIpDiagnosticsButton.addEventListener("click", copyIpDiagnostics);
 
 // 去掉首尾空白和可选的末尾句点，并统一转换为小写。
 function normalizeDnsDomain(value) {
