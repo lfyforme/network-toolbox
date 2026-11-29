@@ -100,15 +100,24 @@ const DNS_TYPE_NAMES = {
   28: "AAAA",
 };
 
-// api64 与 api.ipify.org 同属 IPify，可同时返回 IPv4 和 IPv6。
-// 当前网络会拒绝 api.ipify.org，因此优先使用兼容地址，并保留原地址作为备用。
+// 优先使用 IPify；部分移动网络会阻断 IPify，因此加入现有 ipapi.co 的纯文本备用接口。
 const PUBLIC_IP_ENDPOINTS = [
-  "https://api64.ipify.org?format=json",
-  "https://api.ipify.org?format=json",
+  {
+    url: "https://api64.ipify.org?format=json",
+    format: "json",
+  },
+  {
+    url: "https://ipapi.co/ip/",
+    format: "text",
+  },
+  {
+    url: "https://api.ipify.org?format=json",
+    format: "json",
+  },
 ];
 
-// 在同一个超时范围内完成请求和 JSON 读取，避免响应正文卡住加载状态。
-async function fetchJsonWithTimeout(url, options) {
+// 在同一个超时范围内完成请求和正文读取，避免响应正文卡住加载状态。
+async function fetchBodyWithTimeout(url, options, bodyFormat) {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(function () {
     controller.abort();
@@ -119,12 +128,24 @@ async function fetchJsonWithTimeout(url, options) {
       ...options,
       signal: controller.signal,
     });
-    const data = response.ok ? await response.json() : null;
+    const data = response.ok
+      ? bodyFormat === "text"
+        ? await response.text()
+        : await response.json()
+      : null;
 
     return { response, data };
   } finally {
     window.clearTimeout(timeoutId);
   }
+}
+
+function fetchJsonWithTimeout(url, options) {
+  return fetchBodyWithTimeout(url, options, "json");
+}
+
+function fetchTextWithTimeout(url, options) {
+  return fetchBodyWithTimeout(url, options, "text");
 }
 
 // 统一处理三种结果的复制、按钮反馈和失败提示。
@@ -158,7 +179,11 @@ async function fetchPublicIp() {
 
   for (const endpoint of PUBLIC_IP_ENDPOINTS) {
     try {
-      const { response, data } = await fetchJsonWithTimeout(endpoint, {
+      const request =
+        endpoint.format === "text"
+          ? fetchTextWithTimeout
+          : fetchJsonWithTimeout;
+      const { response, data } = await request(endpoint.url, {
         cache: "no-store",
       });
 
@@ -166,7 +191,13 @@ async function fetchPublicIp() {
         throw new Error("IPIFY_REQUEST_FAILED");
       }
 
-      const publicIp = typeof data.ip === "string" ? data.ip.trim() : "";
+      let publicIp = "";
+
+      if (endpoint.format === "text") {
+        publicIp = String(data || "").trim();
+      } else if (data && typeof data.ip === "string") {
+        publicIp = data.ip.trim();
+      }
 
       if (publicIp) {
         return publicIp;
@@ -311,7 +342,7 @@ function getIpErrorMessage(error) {
   }
 
   if (error instanceof TypeError) {
-    return "网络连接失败，请检查网络是否可用后重试。";
+    return "无法连接公网 IP 服务，请检查网络或代理设置后重试。";
   }
 
   return "查询失败，请稍后重试。";
