@@ -1348,6 +1348,10 @@ input:focus-visible,
   border-color: color-mix(in srgb, var(--danger) 22%, var(--border));
 }
 
+.dns-provider-card.is-truncated {
+  border-color: color-mix(in srgb, var(--accent-three) 24%, var(--border));
+}
+
 .dns-provider-header {
   display: flex;
   gap: 10px;
@@ -1383,6 +1387,11 @@ input:focus-visible,
   background: var(--danger-soft);
 }
 
+.dns-provider-status--truncated {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
+}
+
 .dns-provider-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1405,6 +1414,11 @@ input:focus-visible,
 .dns-provider-error {
   color: var(--danger);
   background: var(--danger-soft);
+}
+
+.dns-provider-error.is-truncated {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
 }
 
 .dns-provider-empty {

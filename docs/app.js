@@ -124,6 +124,15 @@ const DNS_STATUS_NAMES = {
   5: "REFUSED",
 };
 
+const DNS_STATUS_DESCRIPTIONS = {
+  0: "查询成功",
+  1: "请求格式错误",
+  2: "DNS 服务处理失败",
+  3: "域名不存在",
+  4: "DNS 服务不支持该查询",
+  5: "DNS 服务拒绝查询",
+};
+
 const DNS_TYPE_NAMES = {
   1: "A",
   2: "NS",
@@ -133,24 +142,6 @@ const DNS_TYPE_NAMES = {
   16: "TXT",
   28: "AAAA",
 };
-
-const DNS_PROVIDERS = [
-  {
-    id: "cloudflare",
-    name: "Cloudflare",
-    endpoint: "https://cloudflare-dns.com/dns-query",
-  },
-  {
-    id: "google",
-    name: "Google",
-    endpoint: "https://dns.google/resolve",
-  },
-  {
-    id: "quad9",
-    name: "Quad9",
-    endpoint: "https://dns.quad9.net:5053/dns-query",
-  },
-];
 
 // 在同一个超时范围内完成请求和正文读取，避免响应正文卡住加载状态。
 async function fetchJsonWithTimeout(url, options) {
@@ -710,7 +701,14 @@ function clearDnsResultState() {
 
 function formatDnsStatus(status) {
   const statusName = DNS_STATUS_NAMES[status] || "未知状态";
-  return status + " (" + statusName + ")";
+  const description = DNS_STATUS_DESCRIPTIONS[status];
+  return (
+    status +
+    " (" +
+    statusName +
+    (description ? "，" + description : "") +
+    ")"
+  );
 }
 
 function getDnsEmptyMessage(status, recordType) {
@@ -766,7 +764,7 @@ function renderDnsResults(domain, recordType, status, answers) {
           type +
           " | " +
           name +
-          (ttl ? " | TTL " + ttl + " 秒" : "") +
+          (ttl !== "" ? " | TTL " + ttl + " 秒" : "") +
           " | " +
           data
       );
@@ -797,7 +795,11 @@ function createDnsAnswerItem(recordValue, fallbackType, fallbackName) {
   const type = formatDnsRecordType(record.type, fallbackType);
   const name = formatDnsField(record.name, fallbackName);
   const data = formatDnsField(record.data, "暂未提供记录内容");
-  const ttl = formatDnsField(record.TTL, "");
+  const ttlValue =
+    record.ttl === undefined || record.ttl === null
+      ? record.TTL
+      : record.ttl;
+  const ttl = formatDnsField(ttlValue, "");
 
   const item = document.createElement("li");
   item.className = "dns-answer-item";
@@ -855,6 +857,10 @@ function getDnsErrorMessage(error) {
     return "DNS 服务返回了无法识别的数据，请稍后重试。";
   }
 
+  if (error.message === "DNS_TRUNCATED_ERROR") {
+    return "DNS 响应被截断，未将不完整答案作为成功结果，请稍后重试。";
+  }
+
   if (error instanceof TypeError) {
     return "网络连接失败，请检查网络是否可用后重试。";
   }
@@ -891,7 +897,7 @@ async function queryDns(event) {
   setDnsLoading(true);
 
   try {
-    const requestUrl = new URL(DNS_PROVIDERS[0].endpoint);
+    const requestUrl = new URL(DnsCompare.DNS_PROVIDERS[0].endpoint);
     requestUrl.searchParams.set("name", domain);
     requestUrl.searchParams.set("type", recordType);
 
@@ -922,6 +928,11 @@ async function queryDns(event) {
       throw new Error("DNS_RESPONSE_ERROR");
     }
 
+    // TC 为 true 时响应中可能只有部分答案，不能直接展示为完整结果。
+    if (dnsData.TC === true) {
+      throw new Error("DNS_TRUNCATED_ERROR");
+    }
+
     const answers = Array.isArray(dnsData.Answer) ? dnsData.Answer : [];
     renderDnsResults(domain, recordType, status, answers);
   } catch (error) {
@@ -938,112 +949,6 @@ async function queryDns(event) {
   }
 }
 
-function buildDnsProviderUrl(provider, domain, recordType) {
-  const requestUrl = new URL(provider.endpoint);
-  requestUrl.searchParams.set("name", domain);
-  requestUrl.searchParams.set("type", recordType);
-  return requestUrl;
-}
-
-// 请求单个 DoH 服务；错误会被抛出，由 Promise.allSettled 统一隔离。
-async function requestDnsProvider(provider, domain, recordType) {
-  const startedAt = performance.now();
-
-  try {
-    const requestUrl = buildDnsProviderUrl(provider, domain, recordType);
-    const { response, data } = await fetchJsonWithTimeout(requestUrl, {
-      headers: {
-        Accept: "application/dns-json",
-      },
-      cache: "no-store",
-    });
-    const elapsedMs = Math.round(performance.now() - startedAt);
-
-    if (!response.ok) {
-      const error = new Error("DNS_HTTP_ERROR");
-      error.httpStatus = response.status;
-      error.elapsedMs = elapsedMs;
-      throw error;
-    }
-
-    if (!data || typeof data !== "object") {
-      const error = new Error("DNS_RESPONSE_ERROR");
-      error.elapsedMs = elapsedMs;
-      throw error;
-    }
-
-    const status = Number(data.Status);
-
-    if (
-      data.Status === null ||
-      data.Status === undefined ||
-      data.Status === "" ||
-      !Number.isInteger(status) ||
-      status < 0
-    ) {
-      const error = new Error("DNS_RESPONSE_ERROR");
-      error.elapsedMs = elapsedMs;
-      throw error;
-    }
-
-    if (status !== 0 && status !== 3) {
-      const error = new Error("DNS_STATUS_ERROR");
-      error.dnsStatus = status;
-      error.elapsedMs = elapsedMs;
-      throw error;
-    }
-
-    return {
-      provider,
-      status,
-      answers: Array.isArray(data.Answer) ? data.Answer : [],
-      elapsedMs,
-    };
-  } catch (error) {
-    if (typeof error.elapsedMs !== "number") {
-      error.elapsedMs = Math.round(performance.now() - startedAt);
-    }
-
-    throw error;
-  }
-}
-
-function getDnsProviderErrorMessage(error) {
-  if (error.name === "AbortError") {
-    return "请求超时";
-  }
-
-  if (error.httpStatus) {
-    return "HTTP 状态 " + error.httpStatus;
-  }
-
-  if (error.message === "DNS_RESPONSE_ERROR") {
-    return "返回数据格式异常";
-  }
-
-  if (error.message === "DNS_STATUS_ERROR") {
-    return "服务返回 " + formatDnsStatus(error.dnsStatus);
-  }
-
-  if (error instanceof TypeError) {
-    return "网络连接失败或跨域受限";
-  }
-
-  return "请求失败";
-}
-
-function getDnsOutcomeKind(outcome) {
-  if (outcome.kind) {
-    return outcome.kind;
-  }
-
-  if (!outcome.ok) {
-    return "failed";
-  }
-
-  return outcome.answers.length > 0 ? "success" : "empty";
-}
-
 function getDnsOutcomeLabel(kind) {
   if (kind === "success") {
     return "成功";
@@ -1053,6 +958,10 @@ function getDnsOutcomeLabel(kind) {
     return "无记录";
   }
 
+  if (kind === "truncated") {
+    return "截断";
+  }
+
   return "失败";
 }
 
@@ -1060,62 +969,35 @@ function formatDnsDuration(elapsedMs) {
   return Math.max(0, Math.round(elapsedMs)) + " ms";
 }
 
-// 忽略顺序和 TTL，只比较记录类型与数据，避免缓存时间不同造成误判。
-function getDnsAnswerFingerprint(outcome, recordType) {
-  const values = outcome.answers.map(function (recordValue) {
-    const record =
-      recordValue && typeof recordValue === "object" ? recordValue : {};
-    const type = formatDnsRecordType(record.type, recordType);
-    const data = formatDnsField(record.data, "").toLowerCase().replace(/\.$/, "");
-    return type + "|" + data;
-  });
-
-  return JSON.stringify([...new Set(values)].sort());
-}
-
-function renderDnsConsistency(outcomes, recordType) {
+function renderDnsConsistency(summary) {
   dnsConsistency.classList.remove("is-match", "is-diff", "is-warning");
-  const failedProviders = outcomes.filter(function (outcome) {
-    return outcome.kind === "failed";
-  });
-
-  if (failedProviders.length > 0) {
-    dnsConsistency.classList.add("is-warning");
-    dnsConsistencyTitle.textContent = "无法完整比较";
-    dnsConsistencyMessage.textContent =
-      failedProviders
-        .map(function (outcome) {
-          return outcome.provider.name;
-        })
-        .join("、") + " 请求失败，其他服务的结果仍已保留。";
-    return;
-  }
-
-  const fingerprints = outcomes.map(function (outcome) {
-    return getDnsAnswerFingerprint(outcome, recordType);
-  });
-  const allMatch = fingerprints.every(function (fingerprint) {
-    return fingerprint === fingerprints[0];
-  });
-
-  dnsConsistency.classList.add(allMatch ? "is-match" : "is-diff");
-  dnsConsistencyTitle.textContent = allMatch ? "结果一致" : "结果不一致";
-  dnsConsistencyMessage.textContent = allMatch
-    ? "三个服务返回的解析记录相同，比较时忽略 TTL 和记录顺序。"
-    : "三个服务返回的解析记录存在差异，请结合状态和耗时进一步判断。";
+  const classByStatus = {
+    consistent: "is-match",
+    empty: "is-match",
+    different: "is-diff",
+    incomplete: "is-warning",
+  };
+  dnsConsistency.classList.add(classByStatus[summary.status] || "is-warning");
+  dnsConsistencyTitle.textContent = summary.title;
+  dnsConsistencyMessage.textContent = summary.message;
 }
 
 function createDnsProviderCard(outcome, recordType, domain) {
-  const kind = getDnsOutcomeKind(outcome);
+  const kind = outcome.kind;
   const card = document.createElement("article");
   card.className =
-    "dns-provider-card" + (kind === "failed" ? " is-failed" : "");
+    "dns-provider-card" +
+    (kind === "failed"
+      ? " is-failed"
+      : kind === "truncated"
+        ? " is-truncated"
+        : "");
 
   const header = document.createElement("header");
   header.className = "dns-provider-header";
 
   const providerName = document.createElement("h4");
-  providerName.textContent = outcome.provider.name;
+  providerName.textContent = outcome.provider;
 
   const statusBadge = document.createElement("span");
   statusBadge.className =
@@ -1128,96 +1010,71 @@ function createDnsProviderCard(outcome, recordType, domain) {
   meta.className = "dns-provider-meta";
 
   const duration = document.createElement("span");
-  duration.textContent = "耗时 " + formatDnsDuration(outcome.elapsedMs);
+  duration.textContent = "耗时 " + formatDnsDuration(outcome.durationMs);
 
   const status = document.createElement("span");
   status.textContent =
-    typeof outcome.status === "number"
-      ? "状态 " + formatDnsStatus(outcome.status)
+    typeof outcome.dnsStatus === "number"
+      ? "状态 " + formatDnsStatus(outcome.dnsStatus)
       : "未取得 DNS 状态";
 
   meta.append(duration, status);
   card.append(header, meta);
 
-  if (kind === "failed") {
+  if (kind === "failed" || kind === "truncated") {
     const errorMessage = document.createElement("p");
-    errorMessage.className = "dns-provider-error";
-    errorMessage.textContent = outcome.errorMessage || "请求失败";
+    errorMessage.className =
+      "dns-provider-error" +
+      (kind === "truncated" ? " is-truncated" : "");
+    errorMessage.textContent =
+      outcome.error && outcome.error.message
+        ? outcome.error.message
+        : "请求失败";
     card.append(errorMessage);
-    return { card, copyLines: [] };
+    return card;
   }
 
   if (kind === "empty") {
     const emptyMessage = document.createElement("p");
     emptyMessage.className = "dns-provider-empty";
     emptyMessage.textContent =
-      outcome.status === 3
+      outcome.dnsStatus === 3
         ? "域名不存在（NXDOMAIN），没有找到 " + recordType + " 记录。"
         : "没有找到 " + recordType + " 记录。";
     card.append(emptyMessage);
-    return {
-      card,
-      copyLines: [outcome.provider.name + "：无记录（" + emptyMessage.textContent + "）"],
-    };
+    return card;
   }
 
   const answerList = document.createElement("ul");
   answerList.className = "dns-answer-list";
-  const copyLines = [];
 
   outcome.answers.forEach(function (answerValue) {
     const answer = createDnsAnswerItem(answerValue, recordType, domain);
     answerList.append(answer.element);
-    copyLines.push(
-      outcome.provider.name +
-        "：" +
-        answer.type +
-        " | " +
-        answer.name +
-        (answer.ttl ? " | TTL " + answer.ttl + " 秒" : "") +
-        " | " +
-        answer.data
-    );
   });
 
   card.append(answerList);
-  return { card, copyLines };
+  return card;
 }
 
 function renderDnsComparison(domain, recordType, outcomes) {
   dnsProviderGrid.replaceChildren();
   dnsComparisonQuery.textContent = domain + " · " + recordType;
-
-  const copyLines = [
-    "Network Toolbox - DNS 多服务器对比",
-    "查询域名：" + domain,
-    "记录类型：" + recordType,
-    "",
-  ];
+  const summary = DnsCompare.summarizeConsistency(outcomes, recordType);
 
   outcomes.forEach(function (outcome) {
-    const rendered = createDnsProviderCard(outcome, recordType, domain);
-    dnsProviderGrid.append(rendered.card);
-    copyLines.push(
-      outcome.provider.name +
-        " | " +
-        getDnsOutcomeLabel(outcome.kind) +
-        " | " +
-        formatDnsDuration(outcome.elapsedMs) +
-        " | " +
-        (typeof outcome.status === "number"
-          ? formatDnsStatus(outcome.status)
-          : outcome.errorMessage || "请求失败")
+    dnsProviderGrid.append(
+      createDnsProviderCard(outcome, recordType, domain)
     );
-    copyLines.push(...rendered.copyLines);
-    copyLines.push("");
   });
 
-  renderDnsConsistency(outcomes, recordType);
-  copyLines.push("一致性：" + dnsConsistencyTitle.textContent);
-  copyLines.push(dnsConsistencyMessage.textContent);
-
-  currentDnsComparisonText = copyLines.join("\n");
+  renderDnsConsistency(summary);
+  currentDnsComparisonText = DnsCompare.buildComparisonCopyText(
+    domain,
+    recordType,
+    outcomes,
+    summary
+  );
   dnsComparisonCopyStatus.textContent = "";
   copyDnsComparisonButton.textContent = "复制全部结果";
   dnsComparisonLoading.hidden = true;
@@ -1252,35 +1109,10 @@ async function compareDnsProviders() {
   setDnsComparisonLoading(true);
 
   try {
-    const requestPromises = DNS_PROVIDERS.map(function (provider) {
-      return requestDnsProvider(provider, domain, recordType);
+    const outcomes = await DnsCompare.queryAllProviders({
+      domain: domain,
+      recordType: recordType,
     });
-    const settledResults = await Promise.allSettled(requestPromises);
-    const outcomes = settledResults.map(function (settledResult, index) {
-      const provider = DNS_PROVIDERS[index];
-
-      if (settledResult.status === "fulfilled") {
-        const result = settledResult.value;
-        return {
-          provider: provider,
-          status: result.status,
-          answers: result.answers,
-          elapsedMs: result.elapsedMs,
-          kind: result.answers.length > 0 ? "success" : "empty",
-          errorMessage: "",
-        };
-      }
-
-      return {
-        provider: provider,
-        status: null,
-        answers: [],
-        elapsedMs: settledResult.reason.elapsedMs || 0,
-        kind: "failed",
-        errorMessage: getDnsProviderErrorMessage(settledResult.reason),
-      };
-    });
-
     renderDnsComparison(domain, recordType, outcomes);
   } catch (error) {
     console.error("DNS 多服务器对比失败：", error);

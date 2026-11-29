@@ -14,9 +14,13 @@ network-toolbox/
 │   ├── index.html
 │   ├── style.css
 │   ├── app.js
+│   ├── dns-compare.js
+│   ├── dns-wire.js
 │   ├── ip-lookup.js
 │   └── subnet.js
 ├── tests/
+│   ├── dns-compare.test.js
+│   ├── dns-wire.test.js
 │   ├── ip-lookup.test.js
 │   └── subnet.test.js
 ├── AGENTS.md
