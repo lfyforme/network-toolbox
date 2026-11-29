@@ -157,8 +157,10 @@ test("三个服务使用正确请求格式并转换为统一结构", async funct
     outcome.every(function (item) {
       return (
         item.durationMs >= 0 &&
+        item.httpStatus === 200 &&
         item.dnsStatus === 0 &&
         item.answers.length === 1 &&
+        Number.isNaN(new Date(item.testedAt).getTime()) === false &&
         item.error === null
       );
     }),
@@ -204,8 +206,11 @@ test("单家失败不影响其他服务", async function () {
   assert.equal(outcomes[0].kind, "success");
   assert.equal(outcomes[1].kind, "failed");
   assert.equal(outcomes[1].error.type, "http");
+  assert.equal(outcomes[1].httpStatus, 503);
   assert.equal(outcomes[2].kind, "failed");
-  assert.equal(outcomes[2].error.type, "network-cors");
+  assert.equal(outcomes[2].error.type, "browser-network-error");
+  assert.equal(outcomes[2].httpStatus, null);
+  assert.equal(outcomes[2].error.message.includes("CORS"), false);
 });
 
 test("Quad9 超时不会阻止其他服务完成", async function () {
@@ -241,6 +246,7 @@ test("Quad9 超时不会阻止其他服务完成", async function () {
   assert.equal(outcomes[1].kind, "success");
   assert.equal(outcomes[2].kind, "failed");
   assert.equal(outcomes[2].error.type, "timeout");
+  assert.equal(outcomes[2].httpStatus, null);
 });
 
 test("多家失败时仍保留每个服务的结果", async function () {
@@ -292,9 +298,11 @@ test("JSON 格式错误和 Quad9 二进制错误分别归类", async function ()
 
   assert.equal(outcomes[0].kind, "failed");
   assert.equal(outcomes[0].error.type, "json");
+  assert.equal(outcomes[0].httpStatus, 200);
   assert.equal(outcomes[1].kind, "success");
   assert.equal(outcomes[2].kind, "failed");
   assert.equal(outcomes[2].error.type, "binary");
+  assert.equal(outcomes[2].httpStatus, 200);
 });
 
 test("无记录、不同结果和 TTL 忽略规则正确", function () {

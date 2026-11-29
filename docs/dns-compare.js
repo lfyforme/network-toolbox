@@ -156,11 +156,20 @@
     } catch (error) {
       throw createProviderError(
         "json",
-        "JSON 解析失败：" + error.message
+        "JSON 解析失败：" + error.message,
+        { httpStatus: response.status }
       );
     }
 
-    return adaptJsonResponse(data, recordType);
+    try {
+      return {
+        ...adaptJsonResponse(data, recordType),
+        httpStatus: response.status,
+      };
+    } catch (error) {
+      error.httpStatus = response.status;
+      throw error;
+    }
   }
 
   async function fetchWireProvider(
@@ -202,16 +211,24 @@
     try {
       responseBuffer = await response.arrayBuffer();
     } catch (error) {
-      throw createProviderError("binary", "DNS 二进制响应读取失败");
+      throw createProviderError(
+        "binary",
+        "DNS 二进制响应读取失败",
+        { httpStatus: response.status }
+      );
     }
 
     try {
-      return dnsWire.parseDnsResponse(
-        responseBuffer,
-        dnsWire.QUERY_ID
-      );
+      return {
+        ...dnsWire.parseDnsResponse(responseBuffer, dnsWire.QUERY_ID),
+        httpStatus: response.status,
+      };
     } catch (error) {
-      throw createProviderError("binary", error.message);
+      throw createProviderError(
+        "binary",
+        error.message,
+        { httpStatus: response.status }
+      );
     }
   }
 
@@ -225,7 +242,7 @@
     }
 
     if (error instanceof TypeError) {
-      return "network-cors";
+      return "browser-network-error";
     }
 
     if (error.code === "DNS_BINARY_ERROR") {
@@ -237,11 +254,15 @@
 
   function getFailureMessage(error, failureType, timeoutMs) {
     if (failureType === "timeout") {
-      return "请求超时（" + timeoutMs + " ms）";
+      return (
+        "请求超时（" +
+        timeoutMs +
+        " ms）：在截止时间前未获得完整 HTTP 响应，无法判断底层原因"
+      );
     }
 
-    if (failureType === "network-cors") {
-      return "网络连接失败，或 CORS/浏览器策略阻止了请求";
+    if (failureType === "browser-network-error") {
+      return "浏览器未能完成请求；具体原因可能来自网络、代理、浏览器策略或跨域限制，当前无法进一步判断";
     }
 
     return error.message || "请求失败";
@@ -256,6 +277,7 @@
     timeoutMs
   ) {
     const startedAt = Date.now();
+    const testedAt = new Date(startedAt).toISOString();
     const controller = new AbortController();
     const timeoutId = setTimeout(function () {
       controller.abort();
@@ -285,9 +307,14 @@
           providerId: provider.id,
           kind: "truncated",
           durationMs,
+          httpStatus:
+            typeof parsed.httpStatus === "number"
+              ? parsed.httpStatus
+              : null,
           dnsStatus: parsed.dnsStatus,
           answers: [],
           truncated: true,
+          testedAt,
           error: {
             type: "truncated",
             message: "DNS 响应被截断，未将不完整答案作为成功结果",
@@ -301,9 +328,14 @@
           providerId: provider.id,
           kind: "failed",
           durationMs,
+          httpStatus:
+            typeof parsed.httpStatus === "number"
+              ? parsed.httpStatus
+              : null,
           dnsStatus: parsed.dnsStatus,
           answers: [],
           truncated: false,
+          testedAt,
           error: {
             type: "dns-status",
             message: getDnsStatusMessage(parsed.dnsStatus),
@@ -321,21 +353,32 @@
               ? "success"
               : "empty",
         durationMs,
+        httpStatus:
+          typeof parsed.httpStatus === "number"
+            ? parsed.httpStatus
+            : null,
         dnsStatus: parsed.dnsStatus,
         answers: parsed.dnsStatus === 3 ? [] : parsed.answers,
         truncated: false,
+        testedAt,
         error: null,
       };
     } catch (error) {
-      const failureType = getFailureType(error);
+      // 优先根据 AbortController 的状态识别超时，避免不同浏览器抛出不同错误类型。
+      const failureType = controller.signal.aborted
+        ? "timeout"
+        : getFailureType(error);
       return {
         provider: provider.name,
         providerId: provider.id,
         kind: "failed",
         durationMs: Date.now() - startedAt,
+        httpStatus:
+          typeof error.httpStatus === "number" ? error.httpStatus : null,
         dnsStatus: null,
         answers: [],
         truncated: false,
+        testedAt,
         error: {
           type: failureType,
           message: getFailureMessage(error, failureType, timeoutMs),
@@ -374,9 +417,11 @@
         providerId: provider.id,
         kind: "failed",
         durationMs: 0,
+        httpStatus: null,
         dnsStatus: null,
         answers: [],
         truncated: false,
+        testedAt: new Date().toISOString(),
         error: {
           type: getFailureType(settledResult.reason),
           message: getFailureMessage(
@@ -639,6 +684,7 @@
     normalizeAnswer,
     buildCanonicalAnswers,
     summarizeConsistency,
+    queryProvider,
     queryAllProviders,
     buildComparisonCopyText,
   };

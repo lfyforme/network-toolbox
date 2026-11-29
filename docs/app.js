@@ -75,6 +75,32 @@ const copyDnsComparisonButton = document.querySelector(
 const dnsComparisonCopyStatus = document.querySelector(
   "#dns-comparison-copy-status"
 );
+const dnsDiagnosticsButton = document.querySelector(
+  "#dns-diagnostics-button"
+);
+const dnsDiagnosticsButtonLabel = document.querySelector(
+  "#dns-diagnostics-button-label"
+);
+const dnsDiagnosticsLoading = document.querySelector(
+  "#dns-diagnostics-loading"
+);
+const dnsDiagnosticsError = document.querySelector(
+  "#dns-diagnostics-error"
+);
+const dnsDiagnosticsErrorMessage = document.querySelector(
+  "#dns-diagnostics-error-message"
+);
+const dnsDiagnosticsResults = document.querySelector(
+  "#dns-diagnostics-results"
+);
+const dnsDiagnosticsQuery = document.querySelector("#dns-diagnostics-query");
+const dnsDiagnosticsGrid = document.querySelector("#dns-diagnostics-grid");
+const copyDnsDiagnosticsButton = document.querySelector(
+  "#copy-dns-diagnostics-button"
+);
+const dnsDiagnosticsCopyStatus = document.querySelector(
+  "#dns-diagnostics-copy-status"
+);
 
 const subnetForm = document.querySelector("#subnet-form");
 const subnetModeInputs = Array.from(
@@ -109,11 +135,14 @@ const subnetResultLast = document.querySelector("#subnet-result-last");
 let currentPublicIp = "";
 let currentDnsResultText = "";
 let currentDnsComparisonText = "";
+let currentDnsDiagnosticsText = "";
 let currentSubnetResultText = "";
 let currentIpDiagnostics = [];
 let currentIpLookupId = 0;
 let isDnsQueryRunning = false;
 let isDnsComparisonRunning = false;
+let isDnsDiagnosticsRunning = false;
+let dnsDiagnosticsRequestId = 0;
 
 const DNS_STATUS_NAMES = {
   0: "NOERROR",
@@ -662,10 +691,14 @@ function clearDnsInputError() {
 // 根据输入内容和当前请求状态，统一更新两个查询按钮。
 function updateDnsActionButtons() {
   const hasDomain = dnsDomainInput.value.trim().length > 0;
-  const isBusy = isDnsQueryRunning || isDnsComparisonRunning;
+  const isBusy =
+    isDnsQueryRunning ||
+    isDnsComparisonRunning ||
+    isDnsDiagnosticsRunning;
 
   dnsQueryButton.disabled = !hasDomain || isBusy;
   dnsCompareButton.disabled = !hasDomain || isBusy;
+  dnsDiagnosticsButton.disabled = isBusy;
 }
 
 function setDnsLoading(isLoading) {
@@ -684,6 +717,15 @@ function setDnsComparisonLoading(isLoading) {
   updateDnsActionButtons();
 }
 
+function setDnsDiagnosticsLoading(isLoading) {
+  dnsDiagnosticsButton.classList.toggle("is-loading", isLoading);
+  dnsDiagnosticsButton.setAttribute("aria-busy", String(isLoading));
+  dnsDiagnosticsButtonLabel.textContent = isLoading
+    ? "正在诊断..."
+    : "诊断服务连接";
+  updateDnsActionButtons();
+}
+
 // 输入或记录类型变化后，旧结果不再对应当前条件，因此立即隐藏旧结果。
 function clearDnsResultState() {
   currentDnsResultText = "";
@@ -697,6 +739,17 @@ function clearDnsResultState() {
   dnsProviderGrid.replaceChildren();
   copyDnsButton.textContent = "复制结果";
   copyDnsComparisonButton.textContent = "复制全部结果";
+}
+
+// 诊断结果使用独立状态，避免与普通查询和三家对比互相覆盖。
+function clearDnsDiagnosticsState() {
+  currentDnsDiagnosticsText = "";
+  dnsDiagnosticsCopyStatus.textContent = "";
+  dnsDiagnosticsError.hidden = true;
+  dnsDiagnosticsLoading.hidden = true;
+  dnsDiagnosticsResults.hidden = true;
+  dnsDiagnosticsGrid.replaceChildren();
+  copyDnsDiagnosticsButton.textContent = "复制诊断报告";
 }
 
 function formatDnsStatus(status) {
@@ -862,7 +915,7 @@ function getDnsErrorMessage(error) {
   }
 
   if (error instanceof TypeError) {
-    return "网络连接失败，请检查网络是否可用后重试。";
+    return "浏览器未能完成请求；可能是网络连接、代理或浏览器策略问题。";
   }
 
   return "DNS 查询失败，请稍后重试。";
@@ -872,7 +925,11 @@ function getDnsErrorMessage(error) {
 async function queryDns(event) {
   event.preventDefault();
 
-  if (isDnsQueryRunning || isDnsComparisonRunning) {
+  if (
+    isDnsQueryRunning ||
+    isDnsComparisonRunning ||
+    isDnsDiagnosticsRunning
+  ) {
     return;
   }
 
@@ -1083,7 +1140,11 @@ function renderDnsComparison(domain, recordType, outcomes) {
 }
 
 async function compareDnsProviders() {
-  if (isDnsQueryRunning || isDnsComparisonRunning) {
+  if (
+    isDnsQueryRunning ||
+    isDnsComparisonRunning ||
+    isDnsDiagnosticsRunning
+  ) {
     return;
   }
 
@@ -1127,6 +1188,171 @@ async function compareDnsProviders() {
   }
 }
 
+function getDnsDiagnosticTone(category) {
+  if (category === "success") {
+    return "success";
+  }
+
+  if (
+    category === "timeout" ||
+    category === "browser-network-error" ||
+    category === "http-error"
+  ) {
+    return "error";
+  }
+
+  return "warning";
+}
+
+function formatDnsDiagnosticTime(testedAt) {
+  const date = new Date(testedAt);
+
+  if (Number.isNaN(date.getTime())) {
+    return "未知";
+  }
+
+  return date.toLocaleString("zh-CN", {
+    hour12: false,
+  });
+}
+
+function appendDnsDiagnosticRow(details, label, value) {
+  const term = document.createElement("dt");
+  term.textContent = label;
+
+  const description = document.createElement("dd");
+  description.textContent = value;
+
+  details.append(term, description);
+}
+
+// 所有诊断字段都通过 textContent 写入，不执行第三方响应内容。
+function createDnsDiagnosticCard(diagnostic) {
+  const tone = getDnsDiagnosticTone(diagnostic.category);
+  const card = document.createElement("article");
+  card.className = "dns-diagnostic-card is-" + tone;
+
+  const header = document.createElement("header");
+  header.className = "dns-diagnostic-header";
+
+  const providerName = document.createElement("h4");
+  providerName.textContent = diagnostic.provider;
+
+  const statusBadge = document.createElement("span");
+  statusBadge.className = "dns-diagnostic-status is-" + tone;
+  statusBadge.textContent = DnsDiagnostics.getDiagnosticLabel(
+    diagnostic.category
+  );
+  header.append(providerName, statusBadge);
+
+  const details = document.createElement("dl");
+  details.className = "dns-diagnostic-details";
+  appendDnsDiagnosticRow(
+    details,
+    "HTTP 请求成功",
+    diagnostic.requestSuccessful ? "是" : "否"
+  );
+  appendDnsDiagnosticRow(
+    details,
+    "请求耗时",
+    formatDnsDuration(diagnostic.durationMs)
+  );
+  appendDnsDiagnosticRow(
+    details,
+    "HTTP 状态",
+    diagnostic.httpStatus === null ? "未取得" : String(diagnostic.httpStatus)
+  );
+  appendDnsDiagnosticRow(
+    details,
+    "DNS RCODE",
+    diagnostic.dnsStatus === null
+      ? "未取得"
+      : diagnostic.dnsStatus + " (" + diagnostic.dnsStatusName + ")"
+  );
+  appendDnsDiagnosticRow(
+    details,
+    "测试时间",
+    formatDnsDiagnosticTime(diagnostic.testedAt)
+  );
+
+  const detail = document.createElement("p");
+  detail.className = "dns-diagnostic-detail";
+  detail.textContent =
+    diagnostic.errorDetail ||
+    "浏览器收到 HTTP 响应，DNS 服务返回成功状态。";
+
+  card.append(header, details, detail);
+  return card;
+}
+
+function renderDnsDiagnostics(results) {
+  dnsDiagnosticsGrid.replaceChildren();
+  dnsDiagnosticsQuery.textContent =
+    "测试查询：" +
+    DnsDiagnostics.DIAGNOSTIC_DOMAIN +
+    " · " +
+    DnsDiagnostics.DIAGNOSTIC_RECORD_TYPE;
+
+  results.forEach(function (result) {
+    dnsDiagnosticsGrid.append(createDnsDiagnosticCard(result));
+  });
+
+  currentDnsDiagnosticsText =
+    DnsDiagnostics.buildDiagnosticsCopyText(results);
+  dnsDiagnosticsCopyStatus.textContent = "";
+  copyDnsDiagnosticsButton.textContent = "复制诊断报告";
+  dnsDiagnosticsLoading.hidden = true;
+  dnsDiagnosticsError.hidden = true;
+  dnsDiagnosticsResults.hidden = false;
+}
+
+// 诊断使用固定测试域名，不依赖当前域名输入或普通查询结果。
+async function runDnsDiagnostics() {
+  if (
+    isDnsQueryRunning ||
+    isDnsComparisonRunning ||
+    isDnsDiagnosticsRunning
+  ) {
+    return;
+  }
+
+  const requestId = ++dnsDiagnosticsRequestId;
+  clearDnsDiagnosticsState();
+  dnsDiagnosticsLoading.hidden = false;
+  isDnsDiagnosticsRunning = true;
+  dnsDomainInput.disabled = true;
+  dnsRecordType.disabled = true;
+  setDnsDiagnosticsLoading(true);
+
+  try {
+    const results = await DnsDiagnostics.runDnsDiagnostics();
+
+    if (requestId !== dnsDiagnosticsRequestId) {
+      return;
+    }
+
+    renderDnsDiagnostics(results);
+  } catch (error) {
+    if (requestId !== dnsDiagnosticsRequestId) {
+      return;
+    }
+
+    console.error("DNS 服务连接诊断失败：", error);
+    dnsDiagnosticsLoading.hidden = true;
+    dnsDiagnosticsResults.hidden = true;
+    dnsDiagnosticsErrorMessage.textContent =
+      "DNS 服务连接诊断失败，请稍后重试。";
+    dnsDiagnosticsError.hidden = false;
+  } finally {
+    if (requestId === dnsDiagnosticsRequestId) {
+      isDnsDiagnosticsRunning = false;
+      dnsDomainInput.disabled = false;
+      dnsRecordType.disabled = false;
+      setDnsDiagnosticsLoading(false);
+    }
+  }
+}
+
 // 复制当前 DNS 查询摘要和全部解析记录。
 function copyDnsResults() {
   return copyTextToClipboard({
@@ -1152,9 +1378,25 @@ function copyDnsComparisonResults() {
   });
 }
 
+function copyDnsDiagnosticsResults() {
+  return copyTextToClipboard({
+    text: currentDnsDiagnosticsText,
+    button: copyDnsDiagnosticsButton,
+    statusElement: dnsDiagnosticsCopyStatus,
+    successMessage: "DNS 服务连接诊断报告已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择诊断报告。",
+    failureLog: "复制 DNS 服务连接诊断报告失败",
+    defaultLabel: "复制诊断报告",
+  });
+}
+
 dnsQueryForm.addEventListener("submit", queryDns);
 dnsDomainInput.addEventListener("input", function () {
-  if (isDnsQueryRunning || isDnsComparisonRunning) {
+  if (
+    isDnsQueryRunning ||
+    isDnsComparisonRunning ||
+    isDnsDiagnosticsRunning
+  ) {
     return;
   }
 
@@ -1166,6 +1408,11 @@ dnsRecordType.addEventListener("change", clearDnsResultState);
 copyDnsButton.addEventListener("click", copyDnsResults);
 dnsCompareButton.addEventListener("click", compareDnsProviders);
 copyDnsComparisonButton.addEventListener("click", copyDnsComparisonResults);
+dnsDiagnosticsButton.addEventListener("click", runDnsDiagnostics);
+copyDnsDiagnosticsButton.addEventListener(
+  "click",
+  copyDnsDiagnosticsResults
+);
 
 // 返回当前选择的 IPv4 输入方式。
 function getSubnetInputMode() {

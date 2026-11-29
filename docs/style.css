@@ -1011,7 +1011,7 @@ input:focus-visible,
 
 .dns-query-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(210px, auto);
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(180px, auto));
   gap: 10px;
   margin-top: 24px;
 }
@@ -1044,7 +1044,8 @@ input:focus-visible,
   display: none;
 }
 
-.dns-compare-button {
+.dns-compare-button,
+.dns-diagnostics-button {
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -1055,13 +1056,15 @@ input:focus-visible,
   font-size: 0.78rem;
 }
 
-.dns-compare-button.is-loading:disabled {
+.dns-compare-button.is-loading:disabled,
+.dns-diagnostics-button.is-loading:disabled {
   color: var(--text-soft);
   background: var(--surface-solid);
   opacity: 0.78;
 }
 
-.dns-compare-button.is-loading::before {
+.dns-compare-button.is-loading::before,
+.dns-diagnostics-button.is-loading::before {
   width: 14px;
   height: 14px;
   border: 2px solid var(--border-strong);
@@ -1437,6 +1440,127 @@ input:focus-visible,
 
 .dns-provider-card .dns-answer-data {
   font-size: 0.72rem;
+}
+
+.dns-diagnostics-query {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 0.76rem;
+}
+
+.dns-diagnostics-note {
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  color: var(--text-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.72rem;
+  line-height: 1.65;
+}
+
+.dns-diagnostics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.dns-diagnostic-card {
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.dns-diagnostic-card.is-success {
+  border-color: color-mix(in srgb, var(--accent-two) 24%, var(--border));
+}
+
+.dns-diagnostic-card.is-warning {
+  border-color: color-mix(in srgb, var(--accent-three) 24%, var(--border));
+}
+
+.dns-diagnostic-card.is-error {
+  border-color: color-mix(in srgb, var(--danger) 22%, var(--border));
+}
+
+.dns-diagnostic-header {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.dns-diagnostic-header h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.dns-diagnostic-status {
+  flex: 0 0 auto;
+  max-width: 55%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.dns-diagnostic-status.is-success {
+  color: var(--accent-two);
+  background: var(--accent-two-soft);
+}
+
+.dns-diagnostic-status.is-warning {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
+}
+
+.dns-diagnostic-status.is-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.dns-diagnostic-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 13px 0 0;
+  font-size: 0.69rem;
+  line-height: 1.5;
+}
+
+.dns-diagnostic-details dt {
+  color: var(--text-faint);
+}
+
+.dns-diagnostic-details dd {
+  margin: 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.dns-diagnostic-detail {
+  margin: 12px 0 0;
+  padding: 10px 11px;
+  color: var(--text-soft);
+  background: var(--surface-solid);
+  border-radius: 10px;
+  font-size: 0.71rem;
+  line-height: 1.6;
+}
+
+.dns-diagnostic-card.is-error .dns-diagnostic-detail {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.dns-diagnostic-card.is-warning .dns-diagnostic-detail {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
 }
 
 /* ---------- IPv4 子网计算 ---------- */
@@ -1889,6 +2013,10 @@ input:focus-visible,
   }
 
   .dns-provider-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dns-diagnostics-grid {
     grid-template-columns: 1fr;
   }
 

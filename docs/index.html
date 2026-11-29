@@ -34,6 +34,7 @@
     <script src="./ip-lookup.js" defer></script>
     <script src="./dns-wire.js" defer></script>
     <script src="./dns-compare.js" defer></script>
+    <script src="./dns-diagnostics.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -459,6 +460,20 @@
                       对比三个 DNS 服务
                     </span>
                   </button>
+
+                  <button
+                    class="secondary-button dns-diagnostics-button"
+                    id="dns-diagnostics-button"
+                    type="button"
+                    aria-busy="false"
+                  >
+                    <span
+                      class="dns-diagnostics-button-label"
+                      id="dns-diagnostics-button-label"
+                    >
+                      诊断服务连接
+                    </span>
+                  </button>
                 </div>
 
                 <p class="ip-privacy-note">
@@ -599,6 +614,74 @@
                 <p
                   class="visually-hidden"
                   id="dns-comparison-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+
+              <div
+                class="dns-loading-state dns-diagnostics-loading"
+                id="dns-diagnostics-loading"
+                role="status"
+                hidden
+              >
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>正在诊断 DNS 服务连接</strong>
+                  <p>正在并行检查 Cloudflare、Google 和 Quad9。</p>
+                </div>
+              </div>
+
+              <div
+                class="dns-error-state dns-diagnostics-error"
+                id="dns-diagnostics-error"
+                role="alert"
+                hidden
+              >
+                <span class="ip-state-icon" aria-hidden="true">!</span>
+                <div>
+                  <strong>连接诊断失败</strong>
+                  <p id="dns-diagnostics-error-message">
+                    暂时无法完成服务连接诊断，请稍后重试。
+                  </p>
+                </div>
+              </div>
+
+              <section
+                class="dns-results dns-diagnostics-results"
+                id="dns-diagnostics-results"
+                aria-labelledby="dns-diagnostics-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="dns-results-header dns-diagnostics-header">
+                  <div>
+                    <p class="result-label">连接诊断</p>
+                    <h3 id="dns-diagnostics-title">DNS 服务状态</h3>
+                    <p
+                      class="dns-diagnostics-query"
+                      id="dns-diagnostics-query"
+                    ></p>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="copy-dns-diagnostics-button"
+                    type="button"
+                  >
+                    复制诊断报告
+                  </button>
+                </header>
+
+                <p class="dns-diagnostics-note">
+                  HTTP 请求成功只表示浏览器收到了服务响应，不代表 DNS 查询一定成功。
+                </p>
+                <div
+                  class="dns-diagnostics-grid"
+                  id="dns-diagnostics-grid"
+                ></div>
+
+                <p
+                  class="visually-hidden"
+                  id="dns-diagnostics-copy-status"
                   aria-live="polite"
                 ></p>
               </section>
