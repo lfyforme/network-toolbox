@@ -35,6 +35,7 @@
     <script src="./dns-wire.js" defer></script>
     <script src="./dns-compare.js" defer></script>
     <script src="./dns-diagnostics.js" defer></script>
+    <script src="./http-check.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -108,7 +109,7 @@
           <aside class="tool-navigation">
             <div class="navigation-heading">
               <span>工具导航</span>
-              <span class="tool-count">03</span>
+              <span class="tool-count">04</span>
             </div>
 
             <!-- role="tablist" 让按钮具备可被辅助技术理解的切换关系。 -->
@@ -166,6 +167,24 @@
                 <span class="tool-tab-copy">
                   <strong>IPv4 子网计算</strong>
                   <small>规划 IPv4 网络范围</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button
+                class="tool-tab tool-tab--http"
+                id="tab-http"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-http"
+                data-tool="http"
+                tabindex="-1"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">HTTP</span>
+                <span class="tool-tab-copy">
+                  <strong>HTTP 检测</strong>
+                  <small>检测浏览器可读取的 HTTP 响应</small>
                 </span>
                 <span class="tool-tab-arrow" aria-hidden="true">›</span>
               </button>
@@ -929,6 +948,143 @@
                 <p
                   class="visually-hidden"
                   id="subnet-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+            </section>
+
+            <section
+              class="tool-panel"
+              id="panel-http"
+              role="tabpanel"
+              aria-labelledby="tab-http"
+              tabindex="0"
+              hidden
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">CONNECT <span>04</span></p>
+                  <h2>HTTP 检测</h2>
+                  <p class="panel-description">
+                    检测目标是否返回浏览器可读取的 HTTP 响应。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  浏览器 Fetch
+                </span>
+              </header>
+
+              <form
+                class="tool-form-card http-check-form"
+                id="http-check-form"
+                novalidate
+              >
+                <div class="field-group">
+                  <label for="http-check-urls">目标网址</label>
+                  <textarea
+                    id="http-check-urls"
+                    name="http-check-urls"
+                    rows="6"
+                    placeholder="每行一个网址，例如：&#10;https://example.com&#10;https://example.org/status"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    maxlength="20480"
+                    aria-describedby="http-check-hint http-check-input-error"
+                  ></textarea>
+                  <p class="field-hint" id="http-check-hint">
+                    每行一个完整 URL，仅支持 HTTP/HTTPS，最多 10 个。
+                  </p>
+                  <p
+                    class="field-error"
+                    id="http-check-input-error"
+                    role="alert"
+                    hidden
+                  ></p>
+                </div>
+
+                <div class="http-check-notice">
+                  <p>
+                    HEAD 成功仅表示目标返回了可被浏览器读取的 HTTP
+                    响应头，不代表网页正文或其中的资源能够正常加载。
+                  </p>
+                  <p>
+                    浏览器 Fetch 受 CORS 和混合内容策略限制；检测失败不代表目标网站宕机。
+                  </p>
+                  <p>
+                    HEAD 返回 405/501 时会降级为 GET，可能触发目标服务器自身定义的请求行为。
+                  </p>
+                  <p>
+                    页面会隐藏 URL 查询参数和 fragment，但路径本身仍可能包含敏感信息。
+                  </p>
+                </div>
+
+                <div class="http-check-actions">
+                  <button
+                    class="primary-button"
+                    id="http-check-button"
+                    type="submit"
+                    aria-busy="false"
+                  >
+                    <span id="http-check-button-label">开始检测</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+
+                <p class="ip-privacy-note">
+                  <span aria-hidden="true"></span>
+                  网址只在当前页面内存中处理，不写入 LocalStorage，也不会发送给本站服务器。
+                </p>
+              </form>
+
+              <div
+                class="http-check-loading"
+                id="http-check-loading"
+                role="status"
+                aria-live="polite"
+                hidden
+              >
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>正在检测 HTTP 响应</strong>
+                  <p id="http-check-progress">准备请求目标网址。</p>
+                </div>
+              </div>
+
+              <section
+                class="http-check-results"
+                id="http-check-results"
+                aria-labelledby="http-check-results-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="http-check-results-header">
+                  <div>
+                    <p class="result-label">检测结果</p>
+                    <h3 id="http-check-results-title">HTTP 响应状态</h3>
+                    <p
+                      class="http-check-result-count"
+                      id="http-check-result-count"
+                    ></p>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="copy-http-check-button"
+                    type="button"
+                  >
+                    复制检测报告
+                  </button>
+                </header>
+
+                <div
+                  class="http-check-result-list"
+                  id="http-check-result-list"
+                ></div>
+
+                <p
+                  class="visually-hidden"
+                  id="http-check-copy-status"
                   aria-live="polite"
                 ></p>
               </section>

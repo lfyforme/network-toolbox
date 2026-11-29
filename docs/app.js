@@ -131,18 +131,34 @@ const subnetResultUsable = document.querySelector("#subnet-result-usable");
 const subnetResultFirst = document.querySelector("#subnet-result-first");
 const subnetResultLast = document.querySelector("#subnet-result-last");
 
+const httpCheckForm = document.querySelector("#http-check-form");
+const httpCheckUrls = document.querySelector("#http-check-urls");
+const httpCheckInputError = document.querySelector("#http-check-input-error");
+const httpCheckButton = document.querySelector("#http-check-button");
+const httpCheckButtonLabel = document.querySelector("#http-check-button-label");
+const httpCheckLoading = document.querySelector("#http-check-loading");
+const httpCheckProgress = document.querySelector("#http-check-progress");
+const httpCheckResults = document.querySelector("#http-check-results");
+const httpCheckResultCount = document.querySelector("#http-check-result-count");
+const httpCheckResultList = document.querySelector("#http-check-result-list");
+const copyHttpCheckButton = document.querySelector("#copy-http-check-button");
+const httpCheckCopyStatus = document.querySelector("#http-check-copy-status");
+
 // 只保存在当前页面内存中，不写入 LocalStorage，也不发送给本站服务器。
 let currentPublicIp = "";
 let currentDnsResultText = "";
 let currentDnsComparisonText = "";
 let currentDnsDiagnosticsText = "";
 let currentSubnetResultText = "";
+let currentHttpCheckText = "";
 let currentIpDiagnostics = [];
 let currentIpLookupId = 0;
 let isDnsQueryRunning = false;
 let isDnsComparisonRunning = false;
 let isDnsDiagnosticsRunning = false;
 let dnsDiagnosticsRequestId = 0;
+let httpCheckRequestId = 0;
+let currentHttpCheckSession = null;
 
 const DNS_STATUS_NAMES = {
   0: "NOERROR",
@@ -1598,6 +1614,233 @@ subnetExampleButtons.forEach(function (button) {
 subnetClearButton.addEventListener("click", resetSubnet);
 copySubnetButton.addEventListener("click", copySubnetResults);
 
+function showHttpCheckInputError(message) {
+  httpCheckInputError.textContent = message;
+  httpCheckInputError.hidden = false;
+  httpCheckUrls.setAttribute("aria-invalid", "true");
+  httpCheckUrls.focus();
+}
+
+function clearHttpCheckInputError() {
+  httpCheckInputError.hidden = true;
+  httpCheckInputError.textContent = "";
+  httpCheckUrls.removeAttribute("aria-invalid");
+}
+
+function setHttpCheckLoading(isLoading, completed, total) {
+  httpCheckButton.setAttribute("aria-busy", String(isLoading));
+  httpCheckButton.classList.toggle("is-loading", isLoading);
+  httpCheckButtonLabel.textContent = isLoading
+    ? "重新检测（取消当前）"
+    : "开始检测";
+
+  if (isLoading) {
+    httpCheckProgress.textContent =
+      "已完成 " + completed + "/" + total + "，最多同时检测两个网址。";
+  }
+}
+
+function clearHttpCheckResults() {
+  currentHttpCheckText = "";
+  httpCheckResultList.replaceChildren();
+  httpCheckResultCount.textContent = "";
+  httpCheckCopyStatus.textContent = "";
+  copyHttpCheckButton.textContent = "复制检测报告";
+  httpCheckResults.hidden = true;
+}
+
+function getHttpCheckTone(category) {
+  if (category === "success") {
+    return "success";
+  }
+
+  if (category === "aborted" || category === "unknown-error") {
+    return "warning";
+  }
+
+  return "error";
+}
+
+function formatHttpCheckTime(testedAt) {
+  const date = new Date(testedAt);
+
+  if (Number.isNaN(date.getTime())) {
+    return "未知";
+  }
+
+  return date.toLocaleString("zh-CN", {
+    hour12: false,
+  });
+}
+
+function appendHttpCheckRow(details, label, value) {
+  const term = document.createElement("dt");
+  term.textContent = label;
+
+  const description = document.createElement("dd");
+  description.textContent = value;
+
+  details.append(term, description);
+}
+
+// 结果中的所有 URL 和错误内容都通过 textContent 展示。
+function createHttpCheckResultCard(result) {
+  const tone = getHttpCheckTone(result.category);
+  const card = document.createElement("article");
+  card.className = "http-check-result-card is-" + tone;
+
+  const header = document.createElement("header");
+  header.className = "http-check-result-header";
+
+  const url = document.createElement("p");
+  url.className = "http-check-result-url";
+  url.textContent = result.safeUrl;
+
+  const status = document.createElement("span");
+  status.className = "http-check-status is-" + tone;
+  status.textContent = HttpCheck.getResultLabel(result.category);
+  header.append(url, status);
+
+  const details = document.createElement("dl");
+  details.className = "http-check-details";
+  appendHttpCheckRow(
+    details,
+    "请求方法",
+    (result.requestMethod || "未发出") +
+      (result.fallbackUsed ? "（HEAD 已降级）" : "")
+  );
+  appendHttpCheckRow(
+    details,
+    "请求耗时",
+    Math.max(0, Math.round(result.durationMs)) + " ms"
+  );
+  appendHttpCheckRow(
+    details,
+    "Fetch 已返回",
+    result.fetchResolved ? "是" : "否"
+  );
+  appendHttpCheckRow(
+    details,
+    "响应可读取",
+    result.responseReadable ? "是" : "否"
+  );
+  appendHttpCheckRow(
+    details,
+    "HTTP 状态",
+    result.httpStatus === null ? "未取得" : String(result.httpStatus)
+  );
+  appendHttpCheckRow(
+    details,
+    "发生重定向",
+    result.redirected ? "是" : "否"
+  );
+  appendHttpCheckRow(
+    details,
+    "最终网址",
+    result.finalUrl || "未取得"
+  );
+  appendHttpCheckRow(
+    details,
+    "测试时间",
+    formatHttpCheckTime(result.testedAt)
+  );
+
+  const detail = document.createElement("p");
+  detail.className = "http-check-result-detail";
+  detail.textContent =
+    result.errorDetail ||
+    "浏览器获得了可读取的 HTTP 2xx 响应头；未验证网页正文。";
+
+  card.append(header, details, detail);
+  return card;
+}
+
+function renderHttpCheckResults(results) {
+  httpCheckResultList.replaceChildren();
+
+  results.forEach(function (result) {
+    httpCheckResultList.append(createHttpCheckResultCard(result));
+  });
+
+  currentHttpCheckText = HttpCheck.buildHttpCheckCopyText(results);
+  httpCheckResultCount.textContent =
+    "共 " + results.length + " 个结果，按输入顺序显示。";
+  httpCheckCopyStatus.textContent = "";
+  copyHttpCheckButton.textContent = "复制检测报告";
+  httpCheckLoading.hidden = true;
+  httpCheckResults.hidden = false;
+}
+
+function copyHttpCheckReport() {
+  return copyTextToClipboard({
+    text: currentHttpCheckText,
+    button: copyHttpCheckButton,
+    statusElement: httpCheckCopyStatus,
+    successMessage: "HTTP 检测报告已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择检测结果。",
+    failureLog: "复制 HTTP 检测报告失败",
+    defaultLabel: "复制检测报告",
+  });
+}
+
+// 每次提交建立新一轮；模块会主动取消上一轮尚未完成的请求。
+async function runHttpCheck(event) {
+  event.preventDefault();
+
+  const parsed = HttpCheck.parseInputUrls(httpCheckUrls.value);
+
+  if (parsed.error) {
+    showHttpCheckInputError(parsed.error);
+    return;
+  }
+
+  clearHttpCheckInputError();
+  clearHttpCheckResults();
+  const requestId = ++httpCheckRequestId;
+  let session;
+
+  try {
+    session = HttpCheck.startCheckSession();
+    currentHttpCheckSession = session;
+    httpCheckLoading.hidden = false;
+    setHttpCheckLoading(true, 0, parsed.urls.length);
+
+    const results = await session.checkUrls(parsed.urls, {
+      onProgress: function (completed, total) {
+        if (requestId === httpCheckRequestId) {
+          setHttpCheckLoading(true, completed, total);
+        }
+      },
+    });
+
+    if (requestId !== httpCheckRequestId) {
+      return;
+    }
+
+    renderHttpCheckResults(results);
+  } catch (error) {
+    if (requestId !== httpCheckRequestId) {
+      return;
+    }
+
+    httpCheckLoading.hidden = true;
+    showHttpCheckInputError("HTTP 检测暂时无法执行，请稍后重试。");
+  } finally {
+    if (requestId === httpCheckRequestId) {
+      currentHttpCheckSession = null;
+      httpCheckLoading.hidden = true;
+      setHttpCheckLoading(false, parsed.urls.length, parsed.urls.length);
+    }
+  }
+}
+
+httpCheckForm.addEventListener("submit", runHttpCheck);
+httpCheckUrls.addEventListener("input", clearHttpCheckInputError);
+copyHttpCheckButton.addEventListener("click", copyHttpCheckReport);
+window.addEventListener("pagehide", function () {
+  HttpCheck.cancelActiveCheckSession();
+});
+
 // 切换标签时，同时更新按钮状态、可见面板和键盘焦点顺序。
 function activateTab(selectedTab) {
   tabButtons.forEach(function (tab) {
@@ -1648,6 +1891,6 @@ updateThemeToggle(document.documentElement.dataset.theme || "light");
 activateTab(tabButtons[0]);
 
 // 开发期结构检查：如果页面缺少工具入口或面板，就在控制台给出提示。
-if (tabButtons.length !== 3 || toolPanels.length !== 3) {
+if (tabButtons.length !== 4 || toolPanels.length !== 4) {
   console.warn("工具导航或面板数量与预期不一致，请检查 index.html。");
 }

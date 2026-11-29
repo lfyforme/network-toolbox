@@ -97,7 +97,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -109,6 +110,7 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 [role="tabpanel"]:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
   outline-offset: 3px;
@@ -450,6 +452,13 @@ input:focus-visible,
 .tool-tab--subnet .tool-tab-icon {
   color: var(--accent-three);
   background: var(--accent-three-soft);
+}
+
+.tool-tab--http .tool-tab-icon {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 0.58rem;
+  letter-spacing: 0.01em;
 }
 
 .tool-tab-copy {
@@ -1563,6 +1572,222 @@ input:focus-visible,
   background: var(--accent-three-soft);
 }
 
+/* ---------- HTTP 检测 ---------- */
+
+.http-check-form textarea {
+  width: 100%;
+  min-height: 148px;
+  padding: 15px 16px;
+  color: var(--text);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  outline: 0;
+  font-family:
+    "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.7;
+  resize: vertical;
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.http-check-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.http-check-form textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 4px var(--danger-soft);
+}
+
+.http-check-notice {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  padding: 14px 15px;
+  color: var(--text-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  font-size: 0.72rem;
+  line-height: 1.65;
+}
+
+.http-check-notice p {
+  margin: 0;
+}
+
+.http-check-actions {
+  display: grid;
+  margin-top: 22px;
+}
+
+.http-check-actions .primary-button {
+  width: 100%;
+  margin-top: 0;
+}
+
+.http-check-loading {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 18px 20px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.http-check-loading strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.http-check-loading p {
+  margin: 5px 0 0;
+  color: var(--text-soft);
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+.http-check-results {
+  padding: 24px;
+  margin-top: 22px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-small);
+}
+
+.http-check-results-header {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.http-check-results-header h3 {
+  margin: 5px 0 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.025em;
+}
+
+.http-check-result-count {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 0.74rem;
+}
+
+.http-check-result-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.http-check-result-card {
+  min-width: 0;
+  padding: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.http-check-result-card.is-success {
+  border-color: color-mix(in srgb, var(--accent-two) 24%, var(--border));
+}
+
+.http-check-result-card.is-warning {
+  border-color: color-mix(in srgb, var(--accent-three) 24%, var(--border));
+}
+
+.http-check-result-card.is-error {
+  border-color: color-mix(in srgb, var(--danger) 22%, var(--border));
+}
+
+.http-check-result-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.http-check-result-url {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
+.http-check-status {
+  flex: 0 0 auto;
+  max-width: 45%;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: right;
+}
+
+.http-check-status.is-success {
+  color: var(--accent-two);
+  background: var(--accent-two-soft);
+}
+
+.http-check-status.is-warning {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
+}
+
+.http-check-status.is-error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.http-check-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 12px;
+  margin: 14px 0 0;
+  font-size: 0.69rem;
+  line-height: 1.55;
+}
+
+.http-check-details dt {
+  color: var(--text-faint);
+}
+
+.http-check-details dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.http-check-result-detail {
+  margin: 12px 0 0;
+  padding: 10px 11px;
+  color: var(--text-soft);
+  background: var(--surface-solid);
+  border-radius: 10px;
+  font-size: 0.71rem;
+  line-height: 1.65;
+}
+
+.http-check-result-card.is-error .http-check-result-detail {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.http-check-result-card.is-warning .http-check-result-detail {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
+}
+
 /* ---------- IPv4 子网计算 ---------- */
 
 .subnet-mode-fieldset {
@@ -1848,7 +2073,7 @@ input:focus-visible,
   }
 
   .tool-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tool-tab {
@@ -2017,6 +2242,25 @@ input:focus-visible,
   }
 
   .dns-diagnostics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .http-check-results-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .http-check-result-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .http-check-status {
+    max-width: none;
+    text-align: left;
+  }
+
+  .http-check-details {
     grid-template-columns: 1fr;
   }
 
