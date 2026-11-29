@@ -17,6 +17,8 @@ const ipCopyStatus = document.querySelector("#ip-copy-status");
 
 const ipResultValue = document.querySelector("#ip-result-value");
 const ipVersionBadge = document.querySelector("#ip-version-badge");
+const ipGeoStatus = document.querySelector("#ip-geo-status");
+const ipGeoStatusText = document.querySelector("#ip-geo-status-text");
 const ipResultCountry = document.querySelector("#ip-result-country");
 const ipResultRegion = document.querySelector("#ip-result-region");
 const ipResultCity = document.querySelector("#ip-result-city");
@@ -76,6 +78,7 @@ const subnetResultLast = document.querySelector("#subnet-result-last");
 let currentPublicIp = "";
 let currentDnsResultText = "";
 let currentSubnetResultText = "";
+let currentIpLookupId = 0;
 let isDnsQueryRunning = false;
 
 const DNS_STATUS_NAMES = {
@@ -258,11 +261,35 @@ function setIpLoading(isLoading) {
     : "查询我的公网 IP";
 }
 
-// 将查询结果写入页面，全部使用 textContent，避免把接口内容当作 HTML 执行。
-function renderIpResults(publicIp, ipDetails) {
+// 单独显示公网 IP，不等待地理信息接口。
+function renderPublicIp(publicIp) {
   currentPublicIp = publicIp;
   ipResultValue.textContent = publicIp;
-  ipVersionBadge.textContent = getIpVersion(publicIp, ipDetails.version);
+  ipVersionBadge.textContent = getIpVersion(publicIp);
+  ipLoadingState.hidden = true;
+  ipErrorState.hidden = true;
+  ipResults.hidden = false;
+}
+
+// 清空上一次查询的地理信息，避免新旧结果混在一起。
+function resetIpDetails() {
+  ipResultCountry.textContent = "暂未提供";
+  ipResultRegion.textContent = "暂未提供";
+  ipResultCity.textContent = "暂未提供";
+  ipResultTimezone.textContent = "暂未提供";
+  ipResultNetwork.textContent = "暂未提供";
+}
+
+// 更新地理信息区域的状态文字；成功时隐藏整条状态。
+function setIpGeoStatus(state, message) {
+  ipGeoStatus.hidden = state === "idle";
+  ipGeoStatus.classList.toggle("is-loading", state === "loading");
+  ipGeoStatus.classList.toggle("is-error", state === "error");
+  ipGeoStatusText.textContent = message || "";
+}
+
+// 地理信息接口成功后，仅更新地理信息字段。
+function renderIpDetails(ipDetails) {
   ipResultCountry.textContent = formatIpField(
     ipDetails.country_name || ipDetails.country
   );
@@ -270,10 +297,7 @@ function renderIpResults(publicIp, ipDetails) {
   ipResultCity.textContent = formatIpField(ipDetails.city);
   ipResultTimezone.textContent = formatIpField(ipDetails.timezone);
   ipResultNetwork.textContent = formatNetworkInfo(ipDetails);
-
-  ipLoadingState.hidden = true;
-  ipErrorState.hidden = true;
-  ipResults.hidden = false;
+  setIpGeoStatus("idle", "");
 }
 
 // 根据错误类型显示中文提示，具体技术错误只输出到浏览器控制台。
@@ -286,13 +310,6 @@ function getIpErrorMessage(error) {
     return "获取公网 IP 失败，请检查网络连接后重试。";
   }
 
-  if (
-    error.message === "IPAPI_REQUEST_FAILED" ||
-    error.message === "IPAPI_RESPONSE_ERROR"
-  ) {
-    return "已获取公网 IP，但暂时无法获取地理位置信息，请稍后重试。";
-  }
-
   if (error instanceof TypeError) {
     return "网络连接失败，请检查网络是否可用后重试。";
   }
@@ -300,11 +317,71 @@ function getIpErrorMessage(error) {
   return "查询失败，请稍后重试。";
 }
 
-// 依次请求公网 IP 和 IP 详情。请求直接由浏览器发往第三方接口。
+function getIpGeoErrorMessage(error) {
+  if (error.name === "AbortError") {
+    return "公网 IP 已获取，但地理位置查询超时，请稍后重试。";
+  }
+
+  if (
+    error.message === "IPAPI_REQUEST_FAILED" ||
+    error.message === "IPAPI_RESPONSE_ERROR"
+  ) {
+    return "公网 IP 已获取，但地理位置信息暂时不可用。";
+  }
+
+  if (error instanceof TypeError) {
+    return "网络连接异常，公网 IP 已保留，地理信息暂时不可用。";
+  }
+
+  return "公网 IP 已获取，但地理信息查询失败。";
+}
+
+// 独立请求 IP 地理信息，失败时只更新地理信息状态，不影响公网 IP。
+async function queryIpDetails(publicIp, lookupId) {
+  setIpGeoStatus("loading", "公网 IP 已获取，正在查询地理信息...");
+
+  try {
+    // IPv6 地址中的冒号需要编码，才能安全地放进请求路径。
+    const detailsUrl =
+      "https://ipapi.co/" + encodeURIComponent(publicIp) + "/json/";
+    const { response, data: ipDetails } = await fetchJsonWithTimeout(
+      detailsUrl,
+      {
+        cache: "no-store",
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("IPAPI_REQUEST_FAILED");
+    }
+
+    if (!ipDetails || typeof ipDetails !== "object" || ipDetails.error) {
+      throw new Error("IPAPI_RESPONSE_ERROR");
+    }
+
+    if (lookupId !== currentIpLookupId) {
+      return;
+    }
+
+    renderIpDetails(ipDetails);
+  } catch (error) {
+    if (lookupId !== currentIpLookupId) {
+      return;
+    }
+
+    console.warn("IP 地理信息查询失败：", error);
+    setIpGeoStatus("error", getIpGeoErrorMessage(error));
+  }
+}
+
+// 查询公网 IP；成功后立即显示结果，并在后台独立查询地理信息。
 async function queryPublicIp() {
+  const lookupId = ++currentIpLookupId;
   ipQueryButton.disabled = true;
   setIpLoading(true);
   currentPublicIp = "";
+  resetIpDetails();
+  setIpGeoStatus("idle", "");
   ipCopyStatus.textContent = "";
   copyIpButton.textContent = "复制 IP";
   ipErrorState.hidden = true;
@@ -314,31 +391,26 @@ async function queryPublicIp() {
   try {
     const publicIp = await fetchPublicIp();
 
-    // IPv6 地址中的冒号需要编码，才能安全地放进请求路径。
-    const detailsUrl =
-      "https://ipapi.co/" + encodeURIComponent(publicIp) + "/json/";
-    const { response: detailsResponse, data: ipDetails } =
-      await fetchJsonWithTimeout(detailsUrl, {
-        cache: "no-store",
-      });
-
-    if (!detailsResponse.ok) {
-      throw new Error("IPAPI_REQUEST_FAILED");
+    if (lookupId !== currentIpLookupId) {
+      return;
     }
 
-    if (!ipDetails || typeof ipDetails !== "object" || ipDetails.error) {
-      throw new Error("IPAPI_RESPONSE_ERROR");
-    }
-
-    renderIpResults(publicIp, ipDetails);
+    renderPublicIp(publicIp);
+    void queryIpDetails(publicIp, lookupId);
   } catch (error) {
+    if (lookupId !== currentIpLookupId) {
+      return;
+    }
+
     console.error("公网 IP 查询失败：", error);
     ipLoadingState.hidden = true;
     ipResults.hidden = true;
     ipErrorMessage.textContent = getIpErrorMessage(error);
     ipErrorState.hidden = false;
   } finally {
-    setIpLoading(false);
+    if (lookupId === currentIpLookupId) {
+      setIpLoading(false);
+    }
   }
 }
 

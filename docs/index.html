@@ -229,7 +229,7 @@
                 <span class="loading-spinner" aria-hidden="true"></span>
                 <div>
                   <strong>正在查询公网 IP</strong>
-                  <p>请稍候，正在向第三方接口获取网络信息。</p>
+                  <p>请稍候，正在向 IPify 获取公网 IP。</p>
                 </div>
               </div>
 
@@ -280,6 +280,16 @@
                   </div>
                   <span class="ip-version-badge" id="ip-version-badge">IPv4</span>
                 </div>
+
+                <p
+                  class="ip-geo-status"
+                  id="ip-geo-status"
+                  aria-live="polite"
+                  hidden
+                >
+                  <span class="ip-geo-indicator" aria-hidden="true"></span>
+                  <span id="ip-geo-status-text"></span>
+                </p>
 
                 <dl class="ip-result-grid">
                   <div class="ip-result-item">

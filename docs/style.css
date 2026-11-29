@@ -840,6 +840,43 @@ input:focus-visible,
   font-weight: 750;
 }
 
+.ip-geo-status {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 12px 2px 0;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.ip-geo-indicator {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  background: var(--text-faint);
+  border-radius: 50%;
+}
+
+.ip-geo-status.is-loading .ip-geo-indicator {
+  width: 10px;
+  height: 10px;
+  margin-top: 3px;
+  background: transparent;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: button-spin 700ms linear infinite;
+}
+
+.ip-geo-status.is-error {
+  color: var(--danger);
+}
+
+.ip-geo-status.is-error .ip-geo-indicator {
+  background: var(--danger);
+}
+
 .ip-result-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
