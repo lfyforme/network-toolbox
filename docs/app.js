@@ -44,6 +44,25 @@ const dnsEmptyState = document.querySelector("#dns-empty-state");
 const dnsEmptyMessage = document.querySelector("#dns-empty-message");
 const copyDnsButton = document.querySelector("#copy-dns-button");
 const dnsCopyStatus = document.querySelector("#dns-copy-status");
+const dnsCompareButton = document.querySelector("#dns-compare-button");
+const dnsCompareButtonLabel = document.querySelector(
+  "#dns-compare-button-label"
+);
+const dnsComparisonLoading = document.querySelector("#dns-comparison-loading");
+const dnsComparisonResults = document.querySelector("#dns-comparison-results");
+const dnsComparisonQuery = document.querySelector("#dns-comparison-query");
+const dnsConsistency = document.querySelector("#dns-consistency");
+const dnsConsistencyTitle = document.querySelector("#dns-consistency-title");
+const dnsConsistencyMessage = document.querySelector(
+  "#dns-consistency-message"
+);
+const dnsProviderGrid = document.querySelector("#dns-provider-grid");
+const copyDnsComparisonButton = document.querySelector(
+  "#copy-dns-comparison-button"
+);
+const dnsComparisonCopyStatus = document.querySelector(
+  "#dns-comparison-copy-status"
+);
 
 const subnetForm = document.querySelector("#subnet-form");
 const subnetModeInputs = Array.from(
@@ -77,9 +96,11 @@ const subnetResultLast = document.querySelector("#subnet-result-last");
 // 只保存在当前页面内存中，不写入 LocalStorage，也不发送给本站服务器。
 let currentPublicIp = "";
 let currentDnsResultText = "";
+let currentDnsComparisonText = "";
 let currentSubnetResultText = "";
 let currentIpLookupId = 0;
 let isDnsQueryRunning = false;
+let isDnsComparisonRunning = false;
 
 const DNS_STATUS_NAMES = {
   0: "NOERROR",
@@ -99,6 +120,24 @@ const DNS_TYPE_NAMES = {
   16: "TXT",
   28: "AAAA",
 };
+
+const DNS_PROVIDERS = [
+  {
+    id: "cloudflare",
+    name: "Cloudflare",
+    endpoint: "https://cloudflare-dns.com/dns-query",
+  },
+  {
+    id: "google",
+    name: "Google",
+    endpoint: "https://dns.google/resolve",
+  },
+  {
+    id: "quad9",
+    name: "Quad9",
+    endpoint: "https://dns.quad9.net:5053/dns-query",
+  },
+];
 
 // 优先使用 IPify；部分移动网络会阻断 IPify，因此加入现有 ipapi.co 的纯文本备用接口。
 const PUBLIC_IP_ENDPOINTS = [
@@ -500,21 +539,44 @@ function clearDnsInputError() {
   dnsDomainInput.removeAttribute("aria-invalid");
 }
 
+// 根据输入内容和当前请求状态，统一更新两个查询按钮。
+function updateDnsActionButtons() {
+  const hasDomain = dnsDomainInput.value.trim().length > 0;
+  const isBusy = isDnsQueryRunning || isDnsComparisonRunning;
+
+  dnsQueryButton.disabled = !hasDomain || isBusy;
+  dnsCompareButton.disabled = !hasDomain || isBusy;
+}
+
 function setDnsLoading(isLoading) {
-  dnsQueryButton.disabled =
-    isLoading || dnsDomainInput.value.trim().length === 0;
   dnsQueryButton.classList.toggle("is-loading", isLoading);
   dnsQueryButton.setAttribute("aria-busy", String(isLoading));
   dnsQueryButtonLabel.textContent = isLoading ? "正在查询..." : "查询 DNS";
+  updateDnsActionButtons();
+}
+
+function setDnsComparisonLoading(isLoading) {
+  dnsCompareButton.classList.toggle("is-loading", isLoading);
+  dnsCompareButton.setAttribute("aria-busy", String(isLoading));
+  dnsCompareButtonLabel.textContent = isLoading
+    ? "正在对比..."
+    : "对比三个 DNS 服务";
+  updateDnsActionButtons();
 }
 
 // 输入或记录类型变化后，旧结果不再对应当前条件，因此立即隐藏旧结果。
 function clearDnsResultState() {
   currentDnsResultText = "";
+  currentDnsComparisonText = "";
   dnsCopyStatus.textContent = "";
+  dnsComparisonCopyStatus.textContent = "";
   dnsErrorState.hidden = true;
   dnsResults.hidden = true;
+  dnsComparisonLoading.hidden = true;
+  dnsComparisonResults.hidden = true;
+  dnsProviderGrid.replaceChildren();
   copyDnsButton.textContent = "复制结果";
+  copyDnsComparisonButton.textContent = "复制全部结果";
 }
 
 function formatDnsStatus(status) {
@@ -560,41 +622,13 @@ function renderDnsResults(domain, recordType, status, answers) {
     dnsAnswerCount.textContent = answers.length + " 条记录";
 
     answers.forEach(function (answer, index) {
-      const record = answer && typeof answer === "object" ? answer : {};
-      const type = formatDnsRecordType(record.type, recordType);
-      const name = formatDnsField(record.name, domain);
-      const data = formatDnsField(record.data, "暂未提供记录内容");
-      const ttl = formatDnsField(record.TTL, "");
+      const answerItem = createDnsAnswerItem(answer, recordType, domain);
+      const type = answerItem.type;
+      const name = answerItem.name;
+      const data = answerItem.data;
+      const ttl = answerItem.ttl;
 
-      const item = document.createElement("li");
-      item.className = "dns-answer-item";
-
-      const meta = document.createElement("div");
-      meta.className = "dns-answer-meta";
-
-      const typeBadge = document.createElement("span");
-      typeBadge.className = "dns-record-type";
-      typeBadge.textContent = type;
-
-      const nameText = document.createElement("span");
-      nameText.className = "dns-record-name";
-      nameText.textContent = name;
-
-      meta.append(typeBadge, nameText);
-
-      if (ttl) {
-        const ttlBadge = document.createElement("span");
-        ttlBadge.className = "dns-record-ttl";
-        ttlBadge.textContent = "TTL " + ttl + " 秒";
-        meta.append(ttlBadge);
-      }
-
-      const dataText = document.createElement("p");
-      dataText.className = "dns-answer-data";
-      dataText.textContent = data;
-
-      item.append(meta, dataText);
-      dnsAnswerList.append(item);
+      dnsAnswerList.append(answerItem.element);
 
       copyLines.push(
         index +
@@ -625,6 +659,47 @@ function formatDnsField(value, fallback) {
 
   const text = String(value).trim();
   return text || fallback;
+}
+
+// 创建单条 DNS 记录元素，单服务器和多服务器结果共用。
+function createDnsAnswerItem(recordValue, fallbackType, fallbackName) {
+  const record =
+    recordValue && typeof recordValue === "object" ? recordValue : {};
+  const type = formatDnsRecordType(record.type, fallbackType);
+  const name = formatDnsField(record.name, fallbackName);
+  const data = formatDnsField(record.data, "暂未提供记录内容");
+  const ttl = formatDnsField(record.TTL, "");
+
+  const item = document.createElement("li");
+  item.className = "dns-answer-item";
+
+  const meta = document.createElement("div");
+  meta.className = "dns-answer-meta";
+
+  const typeBadge = document.createElement("span");
+  typeBadge.className = "dns-record-type";
+  typeBadge.textContent = type;
+
+  const nameText = document.createElement("span");
+  nameText.className = "dns-record-name";
+  nameText.textContent = name;
+
+  meta.append(typeBadge, nameText);
+
+  if (ttl) {
+    const ttlBadge = document.createElement("span");
+    ttlBadge.className = "dns-record-ttl";
+    ttlBadge.textContent = "TTL " + ttl + " 秒";
+    meta.append(ttlBadge);
+  }
+
+  const dataText = document.createElement("p");
+  dataText.className = "dns-answer-data";
+  dataText.textContent = data;
+
+  item.append(meta, dataText);
+
+  return { element: item, type, name, data, ttl };
 }
 
 // Cloudflare 的 Answer.type 可能是数字，这里转换成常见的可读记录类型。
@@ -662,7 +737,7 @@ function getDnsErrorMessage(error) {
 async function queryDns(event) {
   event.preventDefault();
 
-  if (isDnsQueryRunning) {
+  if (isDnsQueryRunning || isDnsComparisonRunning) {
     return;
   }
 
@@ -687,7 +762,7 @@ async function queryDns(event) {
   setDnsLoading(true);
 
   try {
-    const requestUrl = new URL("https://cloudflare-dns.com/dns-query");
+    const requestUrl = new URL(DNS_PROVIDERS[0].endpoint);
     requestUrl.searchParams.set("name", domain);
     requestUrl.searchParams.set("type", recordType);
 
@@ -734,6 +809,363 @@ async function queryDns(event) {
   }
 }
 
+function buildDnsProviderUrl(provider, domain, recordType) {
+  const requestUrl = new URL(provider.endpoint);
+  requestUrl.searchParams.set("name", domain);
+  requestUrl.searchParams.set("type", recordType);
+  return requestUrl;
+}
+
+// 请求单个 DoH 服务；错误会被抛出，由 Promise.allSettled 统一隔离。
+async function requestDnsProvider(provider, domain, recordType) {
+  const startedAt = performance.now();
+
+  try {
+    const requestUrl = buildDnsProviderUrl(provider, domain, recordType);
+    const { response, data } = await fetchJsonWithTimeout(requestUrl, {
+      headers: {
+        Accept: "application/dns-json",
+      },
+      cache: "no-store",
+    });
+    const elapsedMs = Math.round(performance.now() - startedAt);
+
+    if (!response.ok) {
+      const error = new Error("DNS_HTTP_ERROR");
+      error.httpStatus = response.status;
+      error.elapsedMs = elapsedMs;
+      throw error;
+    }
+
+    if (!data || typeof data !== "object") {
+      const error = new Error("DNS_RESPONSE_ERROR");
+      error.elapsedMs = elapsedMs;
+      throw error;
+    }
+
+    const status = Number(data.Status);
+
+    if (
+      data.Status === null ||
+      data.Status === undefined ||
+      data.Status === "" ||
+      !Number.isInteger(status) ||
+      status < 0
+    ) {
+      const error = new Error("DNS_RESPONSE_ERROR");
+      error.elapsedMs = elapsedMs;
+      throw error;
+    }
+
+    if (status !== 0 && status !== 3) {
+      const error = new Error("DNS_STATUS_ERROR");
+      error.dnsStatus = status;
+      error.elapsedMs = elapsedMs;
+      throw error;
+    }
+
+    return {
+      provider,
+      status,
+      answers: Array.isArray(data.Answer) ? data.Answer : [],
+      elapsedMs,
+    };
+  } catch (error) {
+    if (typeof error.elapsedMs !== "number") {
+      error.elapsedMs = Math.round(performance.now() - startedAt);
+    }
+
+    throw error;
+  }
+}
+
+function getDnsProviderErrorMessage(error) {
+  if (error.name === "AbortError") {
+    return "请求超时";
+  }
+
+  if (error.httpStatus) {
+    return "HTTP 状态 " + error.httpStatus;
+  }
+
+  if (error.message === "DNS_RESPONSE_ERROR") {
+    return "返回数据格式异常";
+  }
+
+  if (error.message === "DNS_STATUS_ERROR") {
+    return "服务返回 " + formatDnsStatus(error.dnsStatus);
+  }
+
+  if (error instanceof TypeError) {
+    return "网络连接失败或跨域受限";
+  }
+
+  return "请求失败";
+}
+
+function getDnsOutcomeKind(outcome) {
+  if (outcome.kind) {
+    return outcome.kind;
+  }
+
+  if (!outcome.ok) {
+    return "failed";
+  }
+
+  return outcome.answers.length > 0 ? "success" : "empty";
+}
+
+function getDnsOutcomeLabel(kind) {
+  if (kind === "success") {
+    return "成功";
+  }
+
+  if (kind === "empty") {
+    return "无记录";
+  }
+
+  return "失败";
+}
+
+function formatDnsDuration(elapsedMs) {
+  return Math.max(0, Math.round(elapsedMs)) + " ms";
+}
+
+// 忽略顺序和 TTL，只比较记录类型与数据，避免缓存时间不同造成误判。
+function getDnsAnswerFingerprint(outcome, recordType) {
+  const values = outcome.answers.map(function (recordValue) {
+    const record =
+      recordValue && typeof recordValue === "object" ? recordValue : {};
+    const type = formatDnsRecordType(record.type, recordType);
+    const data = formatDnsField(record.data, "").toLowerCase().replace(/\.$/, "");
+    return type + "|" + data;
+  });
+
+  return JSON.stringify([...new Set(values)].sort());
+}
+
+function renderDnsConsistency(outcomes, recordType) {
+  dnsConsistency.classList.remove("is-match", "is-diff", "is-warning");
+  const failedProviders = outcomes.filter(function (outcome) {
+    return outcome.kind === "failed";
+  });
+
+  if (failedProviders.length > 0) {
+    dnsConsistency.classList.add("is-warning");
+    dnsConsistencyTitle.textContent = "无法完整比较";
+    dnsConsistencyMessage.textContent =
+      failedProviders
+        .map(function (outcome) {
+          return outcome.provider.name;
+        })
+        .join("、") + " 请求失败，其他服务的结果仍已保留。";
+    return;
+  }
+
+  const fingerprints = outcomes.map(function (outcome) {
+    return getDnsAnswerFingerprint(outcome, recordType);
+  });
+  const allMatch = fingerprints.every(function (fingerprint) {
+    return fingerprint === fingerprints[0];
+  });
+
+  dnsConsistency.classList.add(allMatch ? "is-match" : "is-diff");
+  dnsConsistencyTitle.textContent = allMatch ? "结果一致" : "结果不一致";
+  dnsConsistencyMessage.textContent = allMatch
+    ? "三个服务返回的解析记录相同，比较时忽略 TTL 和记录顺序。"
+    : "三个服务返回的解析记录存在差异，请结合状态和耗时进一步判断。";
+}
+
+function createDnsProviderCard(outcome, recordType, domain) {
+  const kind = getDnsOutcomeKind(outcome);
+  const card = document.createElement("article");
+  card.className =
+    "dns-provider-card" + (kind === "failed" ? " is-failed" : "");
+
+  const header = document.createElement("header");
+  header.className = "dns-provider-header";
+
+  const providerName = document.createElement("h4");
+  providerName.textContent = outcome.provider.name;
+
+  const statusBadge = document.createElement("span");
+  statusBadge.className =
+    "dns-provider-status dns-provider-status--" + kind;
+  statusBadge.textContent = getDnsOutcomeLabel(kind);
+
+  header.append(providerName, statusBadge);
+
+  const meta = document.createElement("p");
+  meta.className = "dns-provider-meta";
+
+  const duration = document.createElement("span");
+  duration.textContent = "耗时 " + formatDnsDuration(outcome.elapsedMs);
+
+  const status = document.createElement("span");
+  status.textContent =
+    typeof outcome.status === "number"
+      ? "状态 " + formatDnsStatus(outcome.status)
+      : "未取得 DNS 状态";
+
+  meta.append(duration, status);
+  card.append(header, meta);
+
+  if (kind === "failed") {
+    const errorMessage = document.createElement("p");
+    errorMessage.className = "dns-provider-error";
+    errorMessage.textContent = outcome.errorMessage || "请求失败";
+    card.append(errorMessage);
+    return { card, copyLines: [] };
+  }
+
+  if (kind === "empty") {
+    const emptyMessage = document.createElement("p");
+    emptyMessage.className = "dns-provider-empty";
+    emptyMessage.textContent =
+      outcome.status === 3
+        ? "域名不存在（NXDOMAIN），没有找到 " + recordType + " 记录。"
+        : "没有找到 " + recordType + " 记录。";
+    card.append(emptyMessage);
+    return {
+      card,
+      copyLines: [outcome.provider.name + "：无记录（" + emptyMessage.textContent + "）"],
+    };
+  }
+
+  const answerList = document.createElement("ul");
+  answerList.className = "dns-answer-list";
+  const copyLines = [];
+
+  outcome.answers.forEach(function (answerValue) {
+    const answer = createDnsAnswerItem(answerValue, recordType, domain);
+    answerList.append(answer.element);
+    copyLines.push(
+      outcome.provider.name +
+        "：" +
+        answer.type +
+        " | " +
+        answer.name +
+        (answer.ttl ? " | TTL " + answer.ttl + " 秒" : "") +
+        " | " +
+        answer.data
+    );
+  });
+
+  card.append(answerList);
+  return { card, copyLines };
+}
+
+function renderDnsComparison(domain, recordType, outcomes) {
+  dnsProviderGrid.replaceChildren();
+  dnsComparisonQuery.textContent = domain + " · " + recordType;
+
+  const copyLines = [
+    "Network Toolbox - DNS 多服务器对比",
+    "查询域名：" + domain,
+    "记录类型：" + recordType,
+    "",
+  ];
+
+  outcomes.forEach(function (outcome) {
+    const rendered = createDnsProviderCard(outcome, recordType, domain);
+    dnsProviderGrid.append(rendered.card);
+    copyLines.push(
+      outcome.provider.name +
+        " | " +
+        getDnsOutcomeLabel(outcome.kind) +
+        " | " +
+        formatDnsDuration(outcome.elapsedMs) +
+        " | " +
+        (typeof outcome.status === "number"
+          ? formatDnsStatus(outcome.status)
+          : outcome.errorMessage || "请求失败")
+    );
+    copyLines.push(...rendered.copyLines);
+    copyLines.push("");
+  });
+
+  renderDnsConsistency(outcomes, recordType);
+  copyLines.push("一致性：" + dnsConsistencyTitle.textContent);
+  copyLines.push(dnsConsistencyMessage.textContent);
+
+  currentDnsComparisonText = copyLines.join("\n");
+  dnsComparisonCopyStatus.textContent = "";
+  copyDnsComparisonButton.textContent = "复制全部结果";
+  dnsComparisonLoading.hidden = true;
+  dnsResults.hidden = true;
+  dnsComparisonResults.hidden = false;
+}
+
+async function compareDnsProviders() {
+  if (isDnsQueryRunning || isDnsComparisonRunning) {
+    return;
+  }
+
+  const domain = normalizeDnsDomain(dnsDomainInput.value);
+  const recordType = dnsRecordType.value;
+
+  if (!isValidDnsDomain(domain)) {
+    showDnsInputError(
+      "请输入有效域名，例如 example.com，不要包含协议或路径。"
+    );
+    return;
+  }
+
+  dnsDomainInput.value = domain;
+  clearDnsInputError();
+  clearDnsResultState();
+  dnsLoadingState.hidden = true;
+  dnsErrorState.hidden = true;
+  dnsComparisonLoading.hidden = false;
+  isDnsComparisonRunning = true;
+  dnsDomainInput.disabled = true;
+  dnsRecordType.disabled = true;
+  setDnsComparisonLoading(true);
+
+  try {
+    const requestPromises = DNS_PROVIDERS.map(function (provider) {
+      return requestDnsProvider(provider, domain, recordType);
+    });
+    const settledResults = await Promise.allSettled(requestPromises);
+    const outcomes = settledResults.map(function (settledResult, index) {
+      const provider = DNS_PROVIDERS[index];
+
+      if (settledResult.status === "fulfilled") {
+        const result = settledResult.value;
+        return {
+          provider: provider,
+          status: result.status,
+          answers: result.answers,
+          elapsedMs: result.elapsedMs,
+          kind: result.answers.length > 0 ? "success" : "empty",
+          errorMessage: "",
+        };
+      }
+
+      return {
+        provider: provider,
+        status: null,
+        answers: [],
+        elapsedMs: settledResult.reason.elapsedMs || 0,
+        kind: "failed",
+        errorMessage: getDnsProviderErrorMessage(settledResult.reason),
+      };
+    });
+
+    renderDnsComparison(domain, recordType, outcomes);
+  } catch (error) {
+    console.error("DNS 多服务器对比失败：", error);
+    dnsComparisonLoading.hidden = true;
+    dnsErrorMessage.textContent = "DNS 多服务器对比失败，请稍后重试。";
+    dnsErrorState.hidden = false;
+  } finally {
+    isDnsComparisonRunning = false;
+    dnsDomainInput.disabled = false;
+    dnsRecordType.disabled = false;
+    setDnsComparisonLoading(false);
+  }
+}
+
 // 复制当前 DNS 查询摘要和全部解析记录。
 function copyDnsResults() {
   return copyTextToClipboard({
@@ -747,9 +1179,21 @@ function copyDnsResults() {
   });
 }
 
+function copyDnsComparisonResults() {
+  return copyTextToClipboard({
+    text: currentDnsComparisonText,
+    button: copyDnsComparisonButton,
+    statusElement: dnsComparisonCopyStatus,
+    successMessage: "DNS 多服务器结果已复制到剪贴板。",
+    failureMessage: "复制失败，请手动选择对比结果。",
+    failureLog: "复制 DNS 多服务器对比结果失败",
+    defaultLabel: "复制全部结果",
+  });
+}
+
 dnsQueryForm.addEventListener("submit", queryDns);
 dnsDomainInput.addEventListener("input", function () {
-  if (isDnsQueryRunning) {
+  if (isDnsQueryRunning || isDnsComparisonRunning) {
     return;
   }
 
@@ -759,6 +1203,8 @@ dnsDomainInput.addEventListener("input", function () {
 });
 dnsRecordType.addEventListener("change", clearDnsResultState);
 copyDnsButton.addEventListener("click", copyDnsResults);
+dnsCompareButton.addEventListener("click", compareDnsProviders);
+copyDnsComparisonButton.addEventListener("click", copyDnsComparisonResults);
 
 // 返回当前选择的 IPv4 输入方式。
 function getSubnetInputMode() {

@@ -384,22 +384,42 @@
                   </div>
                 </div>
 
-                <button
-                  class="primary-button dns-query-button"
-                  id="dns-query-button"
-                  type="submit"
-                  disabled
-                  aria-busy="false"
-                >
-                  <span class="dns-query-button-label" id="dns-query-button-label">
-                    查询 DNS
-                  </span>
-                  <span class="button-arrow" aria-hidden="true">→</span>
-                </button>
+                <div class="dns-query-actions">
+                  <button
+                    class="primary-button dns-query-button"
+                    id="dns-query-button"
+                    type="submit"
+                    disabled
+                    aria-busy="false"
+                  >
+                    <span
+                      class="dns-query-button-label"
+                      id="dns-query-button-label"
+                    >
+                      查询 DNS
+                    </span>
+                    <span class="button-arrow" aria-hidden="true">→</span>
+                  </button>
+
+                  <button
+                    class="secondary-button dns-compare-button"
+                    id="dns-compare-button"
+                    type="button"
+                    disabled
+                    aria-busy="false"
+                  >
+                    <span
+                      class="dns-compare-button-label"
+                      id="dns-compare-button-label"
+                    >
+                      对比三个 DNS 服务
+                    </span>
+                  </button>
+                </div>
 
                 <p class="ip-privacy-note">
                   <span aria-hidden="true"></span>
-                  浏览器会直接请求 Cloudflare DNS-over-HTTPS，本站服务器不会接收或保存查询的域名。
+                  浏览器会直接请求所选 DNS-over-HTTPS 服务，本站服务器不会接收或保存查询的域名。
                 </p>
               </form>
 
@@ -483,6 +503,58 @@
                 <p
                   class="visually-hidden"
                   id="dns-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+
+              <div
+                class="dns-loading-state dns-comparison-loading"
+                id="dns-comparison-loading"
+                role="status"
+                hidden
+              >
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong>正在对比三个 DNS 服务</strong>
+                  <p>Cloudflare、Google 和 Quad9 正在并行查询。</p>
+                </div>
+              </div>
+
+              <section
+                class="dns-results dns-comparison-results"
+                id="dns-comparison-results"
+                aria-labelledby="dns-comparison-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="dns-results-header dns-comparison-header">
+                  <div>
+                    <p class="result-label">多服务器对比</p>
+                    <h3 id="dns-comparison-title">DNS 解析结果</h3>
+                    <p class="dns-comparison-query" id="dns-comparison-query"></p>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="copy-dns-comparison-button"
+                    type="button"
+                  >
+                    复制全部结果
+                  </button>
+                </header>
+
+                <div class="dns-consistency" id="dns-consistency">
+                  <span class="dns-consistency-icon" aria-hidden="true"></span>
+                  <div>
+                    <strong id="dns-consistency-title">等待比较</strong>
+                    <p id="dns-consistency-message"></p>
+                  </div>
+                </div>
+
+                <div class="dns-provider-grid" id="dns-provider-grid"></div>
+
+                <p
+                  class="visually-hidden"
+                  id="dns-comparison-copy-status"
                   aria-live="polite"
                 ></p>
               </section>
