@@ -6,12 +6,29 @@
 - DNS 查询
 - IPv4 子网计算
 
+## 项目结构
+
+```text
+network-toolbox/
+├── docs/
+│   ├── index.html
+│   ├── style.css
+│   ├── app.js
+│   └── subnet.js
+├── tests/
+│   └── subnet.test.js
+├── AGENTS.md
+└── README.md
+```
+
+`docs` 目录包含可直接部署到 GitHub Pages 的静态网站文件。
+
 ## 本地运行
 
 在项目根目录执行：
 
 ```bash
-python3 -m http.server 8000 --directory frontend
+python3 -m http.server 8000 --directory docs
 ```
 
 然后访问 [http://localhost:8000/](http://localhost:8000/)。
@@ -27,7 +44,7 @@ python3 -m http.server 8000 --directory frontend
 
 ## 部署
 
-项目不需要构建步骤，可将 `frontend` 目录部署到任意静态网站托管服务。页面中的 CSS 和 JavaScript 使用相对路径。
+项目不需要构建步骤。GitHub Pages 可将发布源设置为 `main` 分支的 `/docs` 目录。页面中的 CSS 和 JavaScript 使用相对路径，因此可以运行在项目子路径下。
 
 ## 运行测试
 

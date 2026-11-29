@@ -5,7 +5,7 @@ const {
   parseIPv4Address,
   parseCidrPrefix,
   calculateSubnet,
-} = require("../frontend/subnet.js");
+} = require("../docs/subnet.js");
 
 test("解析合法 IPv4 地址", function () {
   assert.equal(parseIPv4Address("0.0.0.0"), 0n);
