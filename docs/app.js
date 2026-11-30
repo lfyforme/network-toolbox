@@ -144,6 +144,74 @@ const httpCheckResultList = document.querySelector("#http-check-result-list");
 const copyHttpCheckButton = document.querySelector("#copy-http-check-button");
 const httpCheckCopyStatus = document.querySelector("#http-check-copy-status");
 
+const networkDiagnosisForm = document.querySelector("#network-diagnosis-form");
+const networkDiagnosisDomain = document.querySelector(
+  "#network-diagnosis-domain"
+);
+const networkDiagnosisError = document.querySelector(
+  "#network-diagnosis-error"
+);
+const networkDiagnosisStartButton = document.querySelector(
+  "#network-diagnosis-start-button"
+);
+const networkDiagnosisStartLabel = document.querySelector(
+  "#network-diagnosis-start-label"
+);
+const networkDiagnosisCancelButton = document.querySelector(
+  "#network-diagnosis-cancel-button"
+);
+const networkDiagnosisLoading = document.querySelector(
+  "#network-diagnosis-loading"
+);
+const networkDiagnosisProgressTitle = document.querySelector(
+  "#network-diagnosis-progress-title"
+);
+const networkDiagnosisProgress = document.querySelector(
+  "#network-diagnosis-progress"
+);
+const networkDiagnosisResults = document.querySelector(
+  "#network-diagnosis-results"
+);
+const networkDiagnosisTarget = document.querySelector(
+  "#network-diagnosis-target"
+);
+const networkDiagnosisSummary = document.querySelector(
+  "#network-diagnosis-summary"
+);
+const networkDiagnosisSummaryTitle = document.querySelector(
+  "#network-diagnosis-summary-title"
+);
+const networkDiagnosisSummaryMessage = document.querySelector(
+  "#network-diagnosis-summary-message"
+);
+const networkDiagnosisRecommendations = document.querySelector(
+  "#network-diagnosis-recommendations"
+);
+const networkDiagnosisStageGrid = document.querySelector(
+  "#network-diagnosis-stage-grid"
+);
+const networkDiagnosisDnsResults = document.querySelector(
+  "#network-diagnosis-dns-results"
+);
+const networkDiagnosisComparisonResults = document.querySelector(
+  "#network-diagnosis-comparison-results"
+);
+const networkDiagnosisServiceResults = document.querySelector(
+  "#network-diagnosis-service-results"
+);
+const networkDiagnosisHttpResults = document.querySelector(
+  "#network-diagnosis-http-results"
+);
+const copyNetworkDiagnosisButton = document.querySelector(
+  "#copy-network-diagnosis-button"
+);
+const exportNetworkDiagnosisButton = document.querySelector(
+  "#export-network-diagnosis-button"
+);
+const networkDiagnosisCopyStatus = document.querySelector(
+  "#network-diagnosis-copy-status"
+);
+
 // 只保存在当前页面内存中，不写入 LocalStorage，也不发送给本站服务器。
 let currentPublicIp = "";
 let currentDnsResultText = "";
@@ -159,6 +227,9 @@ let isDnsDiagnosticsRunning = false;
 let dnsDiagnosticsRequestId = 0;
 let httpCheckRequestId = 0;
 let currentHttpCheckSession = null;
+let networkDiagnosisRunId = 0;
+let currentNetworkDiagnosisSession = null;
+let currentNetworkDiagnosisReport = null;
 
 const DNS_STATUS_NAMES = {
   0: "NOERROR",
@@ -1841,6 +1912,469 @@ window.addEventListener("pagehide", function () {
   HttpCheck.cancelActiveCheckSession();
 });
 
+const NETWORK_DIAGNOSIS_STAGE_LABELS = {
+  dnsResults: "DNS 基础解析",
+  dnsComparison: "DNS 多服务器对比",
+  dnsDiagnostics: "DNS 服务连接诊断",
+  httpResults: "HTTP / HTTPS 检测",
+};
+
+function showNetworkDiagnosisError(message) {
+  networkDiagnosisError.textContent = message;
+  networkDiagnosisError.hidden = false;
+  networkDiagnosisDomain.setAttribute("aria-invalid", "true");
+  networkDiagnosisDomain.focus();
+}
+
+function clearNetworkDiagnosisError() {
+  networkDiagnosisError.hidden = true;
+  networkDiagnosisError.textContent = "";
+  networkDiagnosisDomain.removeAttribute("aria-invalid");
+}
+
+function setNetworkDiagnosisRunning(isRunning) {
+  networkDiagnosisStartButton.setAttribute("aria-busy", String(isRunning));
+  networkDiagnosisStartLabel.textContent = isRunning
+    ? "重新诊断"
+    : "开始综合诊断";
+  networkDiagnosisCancelButton.disabled = !isRunning;
+  copyNetworkDiagnosisButton.disabled = isRunning;
+  exportNetworkDiagnosisButton.disabled = isRunning;
+}
+
+function clearNetworkDiagnosisResults() {
+  currentNetworkDiagnosisReport = null;
+  networkDiagnosisResults.hidden = true;
+  networkDiagnosisTarget.textContent = "";
+  networkDiagnosisSummaryTitle.textContent = "等待诊断";
+  networkDiagnosisSummaryMessage.textContent = "";
+  networkDiagnosisRecommendations.replaceChildren();
+  networkDiagnosisStageGrid.replaceChildren();
+  networkDiagnosisDnsResults.replaceChildren();
+  networkDiagnosisComparisonResults.replaceChildren();
+  networkDiagnosisServiceResults.replaceChildren();
+  networkDiagnosisHttpResults.replaceChildren();
+  networkDiagnosisCopyStatus.textContent = "";
+}
+
+function getNetworkDiagnosisTone(status) {
+  if (status === "success") {
+    return "success";
+  }
+
+  if (
+    status === "failed" ||
+    status === "timeout"
+  ) {
+    return "error";
+  }
+
+  return "warning";
+}
+
+function createNetworkDiagnosisResultCard(values) {
+  const tone = getNetworkDiagnosisTone(values.status);
+  const card = document.createElement("article");
+  card.className = "network-diagnosis-result-card is-" + tone;
+
+  const head = document.createElement("header");
+  head.className = "network-diagnosis-result-head";
+
+  const title = document.createElement("strong");
+  title.textContent = values.title;
+
+  const badge = document.createElement("span");
+  badge.className = "network-diagnosis-result-badge";
+  badge.textContent = values.badge;
+  head.append(title, badge);
+
+  const meta = document.createElement("div");
+  meta.className = "network-diagnosis-result-meta";
+  values.meta.forEach(function (line) {
+    const text = document.createElement("span");
+    text.textContent = line;
+    meta.append(text);
+  });
+
+  card.append(head, meta);
+  return card;
+}
+
+function appendNetworkDiagnosisEmpty(container, message) {
+  const empty = document.createElement("p");
+  empty.className = "network-diagnosis-empty";
+  empty.textContent = message;
+  container.append(empty);
+}
+
+function renderNetworkDiagnosisStageCards(report) {
+  networkDiagnosisStageGrid.replaceChildren();
+
+  Object.keys(NETWORK_DIAGNOSIS_STAGE_LABELS).forEach(function (stage) {
+    const timing = report.stageTimings[stage] || {
+      status: "running",
+      durationMs: 0,
+    };
+    const card = document.createElement("article");
+    card.className = "network-diagnosis-stage";
+
+    const title = document.createElement("strong");
+    title.textContent = NETWORK_DIAGNOSIS_STAGE_LABELS[stage];
+
+    const status = document.createElement("span");
+    status.textContent =
+      NetworkDiagnosis.formatStageStatus(timing.status) +
+      " · " +
+      Math.max(0, Math.round(timing.durationMs || 0)) +
+      " ms";
+
+    card.append(title, status);
+    networkDiagnosisStageGrid.append(card);
+  });
+}
+
+function renderNetworkDiagnosisDns(items) {
+  networkDiagnosisDnsResults.replaceChildren();
+
+  if (items.length === 0) {
+    appendNetworkDiagnosisEmpty(
+      networkDiagnosisDnsResults,
+      "尚未取得 DNS 基础解析结果。"
+    );
+    return;
+  }
+
+  items.forEach(function (item) {
+    const meta = [
+      "服务：" + item.provider,
+      "耗时：" + formatDnsDuration(item.durationMs),
+    ];
+
+    if (typeof item.dnsStatus === "number") {
+      meta.push("RCODE：" + formatDnsStatus(item.dnsStatus));
+    }
+
+    if (item.error && item.error.message) {
+      meta.push("说明：" + item.error.message);
+    }
+
+    item.answers.forEach(function (answer) {
+      meta.push(
+        answer.type + " · " + answer.data + " · TTL " + answer.ttl
+      );
+    });
+
+    networkDiagnosisDnsResults.append(
+      createNetworkDiagnosisResultCard({
+        title: item.recordType,
+        badge: getDnsOutcomeLabel(item.kind),
+        status: item.kind,
+        meta,
+      })
+    );
+  });
+}
+
+function renderNetworkDiagnosisComparison(items) {
+  networkDiagnosisComparisonResults.replaceChildren();
+
+  if (items.length === 0) {
+    appendNetworkDiagnosisEmpty(
+      networkDiagnosisComparisonResults,
+      "尚未取得多服务器对比结果。"
+    );
+    return;
+  }
+
+  items.forEach(function (item) {
+    const meta = [
+      "耗时：" + formatDnsDuration(item.durationMs),
+      typeof item.dnsStatus === "number"
+        ? "RCODE：" + formatDnsStatus(item.dnsStatus)
+        : "RCODE：未取得",
+    ];
+
+    if (item.error && item.error.message) {
+      meta.push("说明：" + item.error.message);
+    }
+
+    (item.answers || []).forEach(function (answer) {
+      meta.push(answer.type + " · " + answer.data);
+    });
+
+    networkDiagnosisComparisonResults.append(
+      createNetworkDiagnosisResultCard({
+        title: item.provider,
+        badge: getDnsOutcomeLabel(item.kind),
+        status: item.kind,
+        meta,
+      })
+    );
+  });
+}
+
+function renderNetworkDiagnosisServices(items) {
+  networkDiagnosisServiceResults.replaceChildren();
+
+  if (items.length === 0) {
+    appendNetworkDiagnosisEmpty(
+      networkDiagnosisServiceResults,
+      "尚未取得 DNS 服务连接诊断结果。"
+    );
+    return;
+  }
+
+  items.forEach(function (item) {
+    const meta = [
+      "耗时：" + formatDnsDuration(item.durationMs),
+      "HTTP：" + (item.httpStatus === null ? "未取得" : item.httpStatus),
+      "DNS：" +
+        (item.dnsStatus === null
+          ? "未取得"
+          : item.dnsStatus + " (" + item.dnsStatusName + ")"),
+    ];
+
+    if (item.errorDetail) {
+      meta.push("说明：" + item.errorDetail);
+    }
+
+    networkDiagnosisServiceResults.append(
+      createNetworkDiagnosisResultCard({
+        title: item.provider,
+        badge: DnsDiagnostics.getDiagnosticLabel(item.category),
+        status: item.category,
+        meta,
+      })
+    );
+  });
+}
+
+function renderNetworkDiagnosisHttp(items) {
+  networkDiagnosisHttpResults.replaceChildren();
+
+  if (items.length === 0) {
+    appendNetworkDiagnosisEmpty(
+      networkDiagnosisHttpResults,
+      "尚未取得 HTTP / HTTPS 检测结果。"
+    );
+    return;
+  }
+
+  items.forEach(function (item) {
+    const meta = [
+      "耗时：" + formatDnsDuration(item.durationMs),
+      "HTTP：" + (item.httpStatus === null ? "未取得" : item.httpStatus),
+      "方法：" +
+        (item.requestMethod || "未发出") +
+        (item.fallbackUsed ? "（HEAD 已降级）" : ""),
+      "重定向：" + (item.redirected ? "是" : "否"),
+      "最终网址：" + (item.finalUrl || "未取得"),
+    ];
+
+    if (item.errorDetail) {
+      meta.push("说明：" + item.errorDetail);
+    }
+
+    networkDiagnosisHttpResults.append(
+      createNetworkDiagnosisResultCard({
+        title: item.safeUrl,
+        badge: HttpCheck.getResultLabel(item.category),
+        status: item.category,
+        meta,
+      })
+    );
+  });
+}
+
+function renderNetworkDiagnosis(report) {
+  currentNetworkDiagnosisReport = report;
+  const summaryStatus = report.summary.status;
+  const tone = getNetworkDiagnosisTone(summaryStatus);
+
+  networkDiagnosisResults.hidden = false;
+  networkDiagnosisTarget.textContent =
+    "诊断目标：" +
+    report.target +
+    " · 编号 " +
+    report.diagnosisId +
+    " · 总耗时 " +
+    Math.max(0, Math.round(report.totalDurationMs || 0)) +
+    " ms";
+  networkDiagnosisSummary.classList.remove(
+    "is-success",
+    "is-warning",
+    "is-partial-success",
+    "is-error",
+    "is-failed",
+    "is-timeout"
+  );
+  networkDiagnosisSummary.classList.add(
+    summaryStatus === "partial-success"
+      ? "is-partial-success"
+      : "is-" + tone
+  );
+  networkDiagnosisSummaryTitle.textContent = report.summary.title;
+  networkDiagnosisSummaryMessage.textContent = report.summary.message;
+  networkDiagnosisRecommendations.replaceChildren();
+  report.summary.recommendations.forEach(function (recommendation) {
+    const item = document.createElement("li");
+    item.textContent = recommendation;
+    networkDiagnosisRecommendations.append(item);
+  });
+
+  renderNetworkDiagnosisStageCards(report);
+  renderNetworkDiagnosisDns(report.dnsResults);
+  renderNetworkDiagnosisComparison(report.dnsComparison);
+  renderNetworkDiagnosisServices(report.dnsDiagnostics);
+  renderNetworkDiagnosisHttp(report.httpResults);
+}
+
+function updateNetworkDiagnosisProgress(report) {
+  const stages = Object.keys(NETWORK_DIAGNOSIS_STAGE_LABELS);
+  const completed = stages.filter(function (stage) {
+    const timing = report.stageTimings[stage];
+    return timing && timing.status !== "running";
+  });
+  const running = stages.find(function (stage) {
+    const timing = report.stageTimings[stage];
+    return !timing || timing.status === "running";
+  });
+
+  networkDiagnosisProgressTitle.textContent =
+    report.status === "running"
+      ? "正在执行综合诊断"
+      : report.summary.title;
+  networkDiagnosisProgress.textContent =
+    completed.length +
+    "/4 阶段完成" +
+    (running ? "，当前：" + NETWORK_DIAGNOSIS_STAGE_LABELS[running] : "。");
+}
+
+function copyNetworkDiagnosisReport() {
+  const text = currentNetworkDiagnosisReport
+    ? NetworkDiagnosis.buildCopyText(currentNetworkDiagnosisReport)
+    : "";
+
+  return copyTextToClipboard({
+    text,
+    button: copyNetworkDiagnosisButton,
+    statusElement: networkDiagnosisCopyStatus,
+    successMessage: "综合诊断报告已复制到剪贴板。",
+    failureMessage: "复制失败，请稍后重试。",
+    failureLog: "复制综合诊断报告失败",
+    defaultLabel: "复制诊断报告",
+  });
+}
+
+function exportNetworkDiagnosisJson() {
+  if (!currentNetworkDiagnosisReport) {
+    return;
+  }
+
+  const report = NetworkDiagnosis.buildJsonReport(
+    currentNetworkDiagnosisReport
+  );
+  const blob = new Blob([JSON.stringify(report, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = NetworkDiagnosis.buildExportFileName(report);
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(function () {
+    URL.revokeObjectURL(objectUrl);
+  }, 0);
+}
+
+async function startNetworkDiagnosis(event) {
+  event.preventDefault();
+  const normalized = NetworkDiagnosis.normalizeTarget(
+    networkDiagnosisDomain.value
+  );
+
+  if (!normalized.valid) {
+    showNetworkDiagnosisError(normalized.error);
+    return;
+  }
+
+  clearNetworkDiagnosisError();
+  networkDiagnosisDomain.value = normalized.target;
+  clearNetworkDiagnosisResults();
+  networkDiagnosisLoading.hidden = false;
+  networkDiagnosisProgressTitle.textContent = "正在执行综合诊断";
+  networkDiagnosisProgress.textContent = "正在启动各检查阶段。";
+  setNetworkDiagnosisRunning(true);
+  const runId = ++networkDiagnosisRunId;
+
+  try {
+    const session = NetworkDiagnosis.startDiagnosis({
+      target: normalized.target,
+      onUpdate: function (update) {
+        if (runId !== networkDiagnosisRunId) {
+          return;
+        }
+        updateNetworkDiagnosisProgress(update.diagnosis);
+        renderNetworkDiagnosis(update.diagnosis);
+      },
+    });
+    currentNetworkDiagnosisSession = session;
+    const report = await session.promise;
+
+    if (runId !== networkDiagnosisRunId) {
+      return;
+    }
+
+    renderNetworkDiagnosis(report);
+    if (report.status === "canceled") {
+      networkDiagnosisProgressTitle.textContent = "综合诊断已取消";
+      networkDiagnosisProgress.textContent =
+        "已保留取消前取得的部分结果。";
+    } else {
+      networkDiagnosisLoading.hidden = true;
+    }
+  } catch (error) {
+    if (runId === networkDiagnosisRunId) {
+      networkDiagnosisLoading.hidden = true;
+      showNetworkDiagnosisError("综合诊断暂时无法执行，请稍后重试。");
+    }
+  } finally {
+    if (runId === networkDiagnosisRunId) {
+      currentNetworkDiagnosisSession = null;
+      setNetworkDiagnosisRunning(false);
+    }
+  }
+}
+
+function cancelNetworkDiagnosis() {
+  if (currentNetworkDiagnosisSession) {
+    networkDiagnosisProgressTitle.textContent = "正在取消综合诊断";
+    networkDiagnosisProgress.textContent = "正在停止尚未完成的请求。";
+    networkDiagnosisCancelButton.disabled = true;
+    currentNetworkDiagnosisSession.cancel();
+  }
+}
+
+networkDiagnosisForm.addEventListener("submit", startNetworkDiagnosis);
+networkDiagnosisDomain.addEventListener("input", clearNetworkDiagnosisError);
+networkDiagnosisCancelButton.addEventListener("click", cancelNetworkDiagnosis);
+copyNetworkDiagnosisButton.addEventListener(
+  "click",
+  copyNetworkDiagnosisReport
+);
+exportNetworkDiagnosisButton.addEventListener(
+  "click",
+  exportNetworkDiagnosisJson
+);
+window.addEventListener("pagehide", function () {
+  if (currentNetworkDiagnosisSession) {
+    currentNetworkDiagnosisSession.cancel();
+  }
+});
+
 // 切换标签时，同时更新按钮状态、可见面板和键盘焦点顺序。
 function activateTab(selectedTab) {
   tabButtons.forEach(function (tab) {
@@ -1891,6 +2425,6 @@ updateThemeToggle(document.documentElement.dataset.theme || "light");
 activateTab(tabButtons[0]);
 
 // 开发期结构检查：如果页面缺少工具入口或面板，就在控制台给出提示。
-if (tabButtons.length !== 4 || toolPanels.length !== 4) {
+if (tabButtons.length !== 5 || toolPanels.length !== 5) {
   console.warn("工具导航或面板数量与预期不一致，请检查 index.html。");
 }

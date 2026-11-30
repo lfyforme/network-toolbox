@@ -461,6 +461,12 @@ textarea:focus-visible,
   letter-spacing: 0.01em;
 }
 
+.tool-tab--diagnosis .tool-tab-icon {
+  color: var(--accent-two);
+  background: var(--accent-two-soft);
+  font-size: 0.58rem;
+}
+
 .tool-tab-copy {
   min-width: 0;
 }
@@ -1788,6 +1794,298 @@ textarea:focus-visible,
   background: var(--accent-three-soft);
 }
 
+/* ---------- 综合网络诊断 ---------- */
+
+.network-diagnosis-notice {
+  display: grid;
+  gap: 7px;
+  margin-top: 18px;
+  padding: 14px 15px;
+  color: var(--text-soft);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  font-size: 0.72rem;
+  line-height: 1.65;
+}
+
+.network-diagnosis-notice p {
+  margin: 0;
+}
+
+.network-diagnosis-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.network-diagnosis-actions .primary-button {
+  margin-top: 0;
+}
+
+.network-diagnosis-cancel-button {
+  min-width: 108px;
+  min-height: 50px;
+  border-radius: 13px;
+}
+
+.network-diagnosis-loading {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 18px 20px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.network-diagnosis-loading strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.network-diagnosis-loading p {
+  margin: 5px 0 0;
+  color: var(--text-soft);
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+.network-diagnosis-results {
+  padding: 24px;
+  margin-top: 22px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-small);
+}
+
+.network-diagnosis-results-header {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.network-diagnosis-results-header h3 {
+  margin: 5px 0 0;
+  font-size: 1.2rem;
+  letter-spacing: -0.025em;
+}
+
+.network-diagnosis-target {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 0.76rem;
+}
+
+.network-diagnosis-report-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.network-diagnosis-summary {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 20px;
+  padding: 16px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.network-diagnosis-summary.is-success {
+  background: var(--accent-two-soft);
+  border-color: color-mix(in srgb, var(--accent-two) 24%, var(--border));
+}
+
+.network-diagnosis-summary.is-partial-success {
+  background: var(--accent-three-soft);
+  border-color: color-mix(in srgb, var(--accent-three) 24%, var(--border));
+}
+
+.network-diagnosis-summary.is-failed,
+.network-diagnosis-summary.is-timeout,
+.network-diagnosis-summary.is-error {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 22%, var(--border));
+}
+
+.network-diagnosis-summary-icon {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  background: var(--text-faint);
+  border-radius: 50%;
+}
+
+.network-diagnosis-summary.is-success .network-diagnosis-summary-icon {
+  background: var(--accent-two);
+}
+
+.network-diagnosis-summary.is-partial-success .network-diagnosis-summary-icon {
+  background: var(--accent-three);
+}
+
+.network-diagnosis-summary.is-failed .network-diagnosis-summary-icon,
+.network-diagnosis-summary.is-timeout .network-diagnosis-summary-icon,
+.network-diagnosis-summary.is-error .network-diagnosis-summary-icon {
+  background: var(--danger);
+}
+
+.network-diagnosis-summary strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.network-diagnosis-summary p {
+  margin: 5px 0 0;
+  color: var(--text-soft);
+  font-size: 0.74rem;
+  line-height: 1.65;
+}
+
+.network-diagnosis-summary ul {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0 0;
+  padding-left: 18px;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.network-diagnosis-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.network-diagnosis-stage {
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.network-diagnosis-stage strong {
+  display: block;
+  font-size: 0.74rem;
+}
+
+.network-diagnosis-stage span {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-soft);
+  font-size: 0.67rem;
+  line-height: 1.5;
+}
+
+.network-diagnosis-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.network-diagnosis-section h4 {
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+}
+
+.network-diagnosis-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.network-diagnosis-result-card {
+  min-width: 0;
+  padding: 13px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.network-diagnosis-result-card.is-success {
+  border-color: color-mix(in srgb, var(--accent-two) 22%, var(--border));
+}
+
+.network-diagnosis-result-card.is-warning {
+  border-color: color-mix(in srgb, var(--accent-three) 22%, var(--border));
+}
+
+.network-diagnosis-result-card.is-error {
+  border-color: color-mix(in srgb, var(--danger) 20%, var(--border));
+}
+
+.network-diagnosis-result-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.network-diagnosis-result-head strong {
+  overflow-wrap: anywhere;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.network-diagnosis-result-badge {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 0.61rem;
+  font-weight: 700;
+}
+
+.network-diagnosis-result-card.is-success .network-diagnosis-result-badge {
+  color: var(--accent-two);
+  background: var(--accent-two-soft);
+}
+
+.network-diagnosis-result-card.is-warning .network-diagnosis-result-badge {
+  color: var(--accent-three);
+  background: var(--accent-three-soft);
+}
+
+.network-diagnosis-result-card.is-error .network-diagnosis-result-badge {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.network-diagnosis-result-meta {
+  display: grid;
+  gap: 5px;
+  margin-top: 9px;
+  color: var(--text-soft);
+  font-size: 0.67rem;
+  line-height: 1.5;
+}
+
+.network-diagnosis-result-meta span {
+  overflow-wrap: anywhere;
+}
+
+.network-diagnosis-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px;
+  color: var(--text-faint);
+  background: var(--surface-muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
 /* ---------- IPv4 子网计算 ---------- */
 
 .subnet-mode-fieldset {
@@ -2261,6 +2559,23 @@ textarea:focus-visible,
   }
 
   .http-check-details {
+    grid-template-columns: 1fr;
+  }
+
+  .network-diagnosis-results-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .network-diagnosis-report-actions,
+  .network-diagnosis-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .network-diagnosis-stage-grid,
+  .network-diagnosis-result-grid {
     grid-template-columns: 1fr;
   }
 

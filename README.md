@@ -7,6 +7,7 @@
 - DNS 服务连接诊断
 - IPv4 子网计算
 - HTTP / HTTPS 连通性检测
+- 综合网络诊断与 JSON 报告导出
 
 ## 项目结构
 
@@ -21,6 +22,7 @@ network-toolbox/
 │   ├── dns-wire.js
 │   ├── http-check.js
 │   ├── ip-lookup.js
+│   ├── network-diagnosis.js
 │   └── subnet.js
 ├── tests/
 │   ├── dns-compare.test.js
@@ -28,6 +30,7 @@ network-toolbox/
 │   ├── dns-wire.test.js
 │   ├── http-check.test.js
 │   ├── ip-lookup.test.js
+│   ├── network-diagnosis.test.js
 │   └── subnet.test.js
 ├── AGENTS.md
 └── README.md
@@ -53,6 +56,7 @@ python3 -m http.server 8000 --directory docs
 - DNS 查询和连接诊断会由浏览器直接发送到 Cloudflare、Google 或 Quad9 的 DNS-over-HTTPS 服务。
 - 连接诊断固定查询 `example.com` 的 A 记录，不读取或保存用户公网 IP。
 - HTTP 检测会由浏览器直接请求用户输入的网址；查询参数和 fragment 不会写入 LocalStorage。
+- 综合诊断会在浏览器中依次复用 DNS、DNS 对比、连接诊断和 HTTP 检测能力，并生成可复制的脱敏报告或本地 JSON 文件。
 - 页面仅在 LocalStorage 中保存主题选择，不保存 IP 地址或查询的域名。
 - 项目没有自有后端、数据库或额外数据收集。
 

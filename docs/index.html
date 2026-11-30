@@ -36,6 +36,7 @@
     <script src="./dns-compare.js" defer></script>
     <script src="./dns-diagnostics.js" defer></script>
     <script src="./http-check.js" defer></script>
+    <script src="./network-diagnosis.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -109,7 +110,7 @@
           <aside class="tool-navigation">
             <div class="navigation-heading">
               <span>工具导航</span>
-              <span class="tool-count">04</span>
+              <span class="tool-count">05</span>
             </div>
 
             <!-- role="tablist" 让按钮具备可被辅助技术理解的切换关系。 -->
@@ -185,6 +186,24 @@
                 <span class="tool-tab-copy">
                   <strong>HTTP 检测</strong>
                   <small>检测浏览器可读取的 HTTP 响应</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button
+                class="tool-tab tool-tab--diagnosis"
+                id="tab-diagnosis"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-diagnosis"
+                data-tool="diagnosis"
+                tabindex="-1"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">NET</span>
+                <span class="tool-tab-copy">
+                  <strong>综合诊断</strong>
+                  <small>一次检查 DNS、服务连接和 HTTP</small>
                 </span>
                 <span class="tool-tab-arrow" aria-hidden="true">›</span>
               </button>
@@ -1085,6 +1104,211 @@
                 <p
                   class="visually-hidden"
                   id="http-check-copy-status"
+                  aria-live="polite"
+                ></p>
+              </section>
+            </section>
+
+            <section
+              class="tool-panel"
+              id="panel-diagnosis"
+              role="tabpanel"
+              aria-labelledby="tab-diagnosis"
+              tabindex="0"
+              hidden
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">INTEGRATE <span>05</span></p>
+                  <h2>综合网络诊断</h2>
+                  <p class="panel-description">
+                    输入一个域名，检查 DNS 解析、服务连通性和 HTTP/HTTPS 响应。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  多阶段检查
+                </span>
+              </header>
+
+              <form
+                class="tool-form-card network-diagnosis-form"
+                id="network-diagnosis-form"
+                novalidate
+              >
+                <div class="field-group">
+                  <label for="network-diagnosis-domain">诊断域名</label>
+                  <div class="input-shell">
+                    <span class="input-prefix" aria-hidden="true">DNS</span>
+                    <input
+                      id="network-diagnosis-domain"
+                      name="network-diagnosis-domain"
+                      type="text"
+                      placeholder="例如：example.com"
+                      autocomplete="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                      maxlength="253"
+                      aria-describedby="network-diagnosis-hint network-diagnosis-error"
+                    />
+                  </div>
+                  <p class="field-hint" id="network-diagnosis-hint">
+                    只输入域名，不要包含协议、路径、端口或查询参数。
+                  </p>
+                  <p
+                    class="field-error"
+                    id="network-diagnosis-error"
+                    role="alert"
+                    hidden
+                  ></p>
+                </div>
+
+                <div class="network-diagnosis-notice">
+                  <p>
+                    基础解析会查询 A、AAAA、CNAME、MX、TXT、NS；多服务器对比和连接诊断使用 A 记录。
+                  </p>
+                  <p>
+                    HTTP 检测会测试 HTTPS 和 HTTP 根地址。浏览器无法提供真实 TCP 握手或底层 DNS 解析耗时。
+                  </p>
+                </div>
+
+                <div class="network-diagnosis-actions">
+                  <button
+                    class="primary-button"
+                    id="network-diagnosis-start-button"
+                    type="submit"
+                    aria-busy="false"
+                  >
+                    <span id="network-diagnosis-start-label">开始综合诊断</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                  <button
+                    class="secondary-button network-diagnosis-cancel-button"
+                    id="network-diagnosis-cancel-button"
+                    type="button"
+                    disabled
+                  >
+                    取消诊断
+                  </button>
+                </div>
+
+                <p class="ip-privacy-note">
+                  <span aria-hidden="true"></span>
+                  诊断在浏览器中完成，不上传报告，也不会把诊断历史写入 LocalStorage。
+                </p>
+              </form>
+
+              <div
+                class="network-diagnosis-loading"
+                id="network-diagnosis-loading"
+                role="status"
+                aria-live="polite"
+                hidden
+              >
+                <span class="loading-spinner" aria-hidden="true"></span>
+                <div>
+                  <strong id="network-diagnosis-progress-title">
+                    正在执行综合诊断
+                  </strong>
+                  <p id="network-diagnosis-progress">准备请求诊断目标。</p>
+                </div>
+              </div>
+
+              <section
+                class="network-diagnosis-results"
+                id="network-diagnosis-results"
+                aria-labelledby="network-diagnosis-results-title"
+                aria-live="polite"
+                hidden
+              >
+                <header class="network-diagnosis-results-header">
+                  <div>
+                    <p class="result-label">综合报告</p>
+                    <h3 id="network-diagnosis-results-title">
+                      网络诊断结果
+                    </h3>
+                    <p
+                      class="network-diagnosis-target"
+                      id="network-diagnosis-target"
+                    ></p>
+                  </div>
+                  <div class="network-diagnosis-report-actions">
+                    <button
+                      class="secondary-button"
+                      id="copy-network-diagnosis-button"
+                      type="button"
+                      disabled
+                    >
+                      复制诊断报告
+                    </button>
+                    <button
+                      class="secondary-button"
+                      id="export-network-diagnosis-button"
+                      type="button"
+                      disabled
+                    >
+                      导出 JSON
+                    </button>
+                  </div>
+                </header>
+
+                <div
+                  class="network-diagnosis-summary"
+                  id="network-diagnosis-summary"
+                >
+                  <span
+                    class="network-diagnosis-summary-icon"
+                    aria-hidden="true"
+                  ></span>
+                  <div>
+                    <strong id="network-diagnosis-summary-title">
+                      等待诊断
+                    </strong>
+                    <p id="network-diagnosis-summary-message"></p>
+                    <ul id="network-diagnosis-recommendations"></ul>
+                  </div>
+                </div>
+
+                <div
+                  class="network-diagnosis-stage-grid"
+                  id="network-diagnosis-stage-grid"
+                ></div>
+
+                <section class="network-diagnosis-section">
+                  <h4>DNS 基础解析</h4>
+                  <div
+                    class="network-diagnosis-result-grid"
+                    id="network-diagnosis-dns-results"
+                  ></div>
+                </section>
+
+                <section class="network-diagnosis-section">
+                  <h4>DNS 多服务器对比</h4>
+                  <div
+                    class="network-diagnosis-result-grid"
+                    id="network-diagnosis-comparison-results"
+                  ></div>
+                </section>
+
+                <section class="network-diagnosis-section">
+                  <h4>DNS 服务连接诊断</h4>
+                  <div
+                    class="network-diagnosis-result-grid"
+                    id="network-diagnosis-service-results"
+                  ></div>
+                </section>
+
+                <section class="network-diagnosis-section">
+                  <h4>HTTP / HTTPS 检测</h4>
+                  <div
+                    class="network-diagnosis-result-grid"
+                    id="network-diagnosis-http-results"
+                  ></div>
+                </section>
+
+                <p
+                  class="visually-hidden"
+                  id="network-diagnosis-copy-status"
                   aria-live="polite"
                 ></p>
               </section>

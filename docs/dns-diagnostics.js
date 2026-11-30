@@ -146,11 +146,13 @@
     const providers = settings.providers || dnsCompare.DNS_PROVIDERS;
     const fetchImpl = settings.fetchImpl || globalScope.fetch;
     const timeoutMs = settings.timeoutMs || dnsCompare.DEFAULT_TIMEOUT_MS;
+    const domain = settings.domain || DIAGNOSTIC_DOMAIN;
+    const recordType = settings.recordType || DIAGNOSTIC_RECORD_TYPE;
     const requestPromises = providers.map(function (provider) {
       return dnsCompare.queryProvider(
         provider,
-        DIAGNOSTIC_DOMAIN,
-        DIAGNOSTIC_RECORD_TYPE,
+        domain,
+        recordType,
         fetchImpl,
         timeoutMs
       );

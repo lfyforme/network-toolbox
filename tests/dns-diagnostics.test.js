@@ -420,6 +420,37 @@ test("诊断分类和中文标签覆盖全部规定状态", function () {
   );
 });
 
+test("连接诊断可复用指定域名和记录类型", async function () {
+  const requests = [];
+  const results = await runDnsDiagnostics({
+    domain: "target.example",
+    recordType: "AAAA",
+    fetchImpl: async function (url, options) {
+      requests.push({ url, options });
+
+      if (url.startsWith("https://dns.quad9.net/dns-query")) {
+        return wireResponse(createAWireResponse(), 200);
+      }
+
+      return successfulJsonResponse(0);
+    },
+  });
+
+  assert.equal(results.length, 3);
+  assert.equal(
+    requests
+      .filter(function (request) {
+        return request.url.startsWith("https://cloudflare-dns.com");
+      })
+      .every(function (request) {
+        const url = new URL(request.url);
+        return url.searchParams.get("name") === "target.example" &&
+          url.searchParams.get("type") === "AAAA";
+      }),
+    true
+  );
+});
+
 test("查询结果可以映射为完整诊断数据", function () {
   const result = mapOutcomeToDiagnostic({
     provider: "Cloudflare",
