@@ -37,6 +37,10 @@
     <script src="./dns-diagnostics.js" defer></script>
     <script src="./http-check.js" defer></script>
     <script src="./network-diagnosis.js" defer></script>
+    <script src="./network-monitor.js" defer></script>
+    <script src="./network-monitor-storage.js" defer></script>
+    <script src="./network-monitor-analysis.js" defer></script>
+    <script src="./network-monitor-chart.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
 
@@ -110,7 +114,7 @@
           <aside class="tool-navigation">
             <div class="navigation-heading">
               <span>工具导航</span>
-              <span class="tool-count">05</span>
+              <span class="tool-count">06</span>
             </div>
 
             <!-- role="tablist" 让按钮具备可被辅助技术理解的切换关系。 -->
@@ -204,6 +208,24 @@
                 <span class="tool-tab-copy">
                   <strong>综合诊断</strong>
                   <small>一次检查 DNS、服务连接和 HTTP</small>
+                </span>
+                <span class="tool-tab-arrow" aria-hidden="true">›</span>
+              </button>
+
+              <button
+                class="tool-tab tool-tab--monitor"
+                id="tab-monitor"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-monitor"
+                data-tool="monitor"
+                tabindex="-1"
+              >
+                <span class="tool-tab-icon" aria-hidden="true">MON</span>
+                <span class="tool-tab-copy">
+                  <strong>网络监测</strong>
+                  <small>定时采样并保存网络质量趋势</small>
                 </span>
                 <span class="tool-tab-arrow" aria-hidden="true">›</span>
               </button>
@@ -1311,6 +1333,435 @@
                   id="network-diagnosis-copy-status"
                   aria-live="polite"
                 ></p>
+              </section>
+            </section>
+
+            <section
+              class="tool-panel"
+              id="panel-monitor"
+              role="tabpanel"
+              aria-labelledby="tab-monitor"
+              tabindex="0"
+              hidden
+            >
+              <header class="panel-header">
+                <div>
+                  <p class="panel-kicker">OBSERVE <span>06</span></p>
+                  <h2>网络监测</h2>
+                  <p class="panel-description">
+                    定时采样多个目标的 HTTP 应用层响应，并将历史保存在当前浏览器。
+                  </p>
+                </div>
+                <span class="preview-badge">
+                  <span aria-hidden="true"></span>
+                  本地历史
+                </span>
+              </header>
+
+              <section class="monitor-target-manager">
+                <div class="monitor-section-heading">
+                  <div>
+                    <p class="result-label">目标管理</p>
+                    <h3>HTTP 监测目标</h3>
+                  </div>
+                  <span class="monitor-target-limit" id="monitor-target-limit">
+                    0 / 10
+                  </span>
+                </div>
+
+                <form class="monitor-target-form" id="monitor-target-form" novalidate>
+                  <div class="field-group">
+                    <label for="monitor-target-name">目标名称</label>
+                    <div class="input-shell">
+                      <span class="input-prefix" aria-hidden="true">NAME</span>
+                      <input
+                        id="monitor-target-name"
+                        name="monitor-target-name"
+                        type="text"
+                        maxlength="80"
+                        autocomplete="off"
+                        placeholder="例如：主站"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="field-group">
+                    <label for="monitor-target-url">目标地址</label>
+                    <div class="input-shell">
+                      <span class="input-prefix" aria-hidden="true">URL</span>
+                      <input
+                        id="monitor-target-url"
+                        name="monitor-target-url"
+                        type="url"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        placeholder="https://example.com/path"
+                        aria-describedby="monitor-target-hint monitor-target-error"
+                      />
+                    </div>
+                    <p class="field-hint" id="monitor-target-hint">
+                      仅支持 HTTP/HTTPS；不接受用户名、密码、查询参数或 fragment。URL 路径会保留，请勿在路径中填写敏感信息。
+                    </p>
+                    <p
+                      class="field-error"
+                      id="monitor-target-error"
+                      role="alert"
+                      hidden
+                    ></p>
+                  </div>
+
+                  <div class="monitor-target-form-actions">
+                    <button
+                      class="primary-button"
+                      id="monitor-save-target-button"
+                      type="submit"
+                    >
+                      <span id="monitor-save-target-label">添加目标</span>
+                    </button>
+                    <button
+                      class="secondary-button"
+                      id="monitor-cancel-edit-button"
+                      type="button"
+                      hidden
+                    >
+                      取消编辑
+                    </button>
+                  </div>
+                </form>
+
+                <div
+                  class="monitor-target-list"
+                  id="monitor-target-list"
+                  aria-live="polite"
+                ></div>
+
+                <p class="monitor-delete-note">
+                  删除目标只会移除目标配置，已有历史样本仍保留。使用下方“清空历史”才会删除样本和会话。
+                </p>
+              </section>
+
+              <div class="monitor-view-nav" role="group" aria-label="监测视图">
+                <button
+                  class="monitor-view-button is-active"
+                  type="button"
+                  data-monitor-view-button="live"
+                  aria-pressed="true"
+                >
+                  实时监测
+                </button>
+                <button
+                  class="monitor-view-button"
+                  type="button"
+                  data-monitor-view-button="history"
+                  aria-pressed="false"
+                >
+                  历史与趋势
+                </button>
+                <button
+                  class="monitor-view-button"
+                  type="button"
+                  data-monitor-view-button="compare"
+                  aria-pressed="false"
+                >
+                  时间段对比
+                </button>
+              </div>
+
+              <section class="monitor-control-panel" data-monitor-view="live">
+                <div class="monitor-control-row">
+                  <div class="field-group">
+                    <label for="monitor-interval">采样间隔</label>
+                    <div class="select-shell">
+                      <select id="monitor-interval">
+                        <option value="5000">5 秒</option>
+                        <option value="10000">10 秒</option>
+                        <option value="30000" selected>30 秒</option>
+                        <option value="60000">60 秒</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="monitor-run-state" id="monitor-run-state">
+                    <span class="monitor-run-dot" aria-hidden="true"></span>
+                    <span id="monitor-run-state-text">未开始</span>
+                  </div>
+                  <div
+                    class="monitor-save-state"
+                    id="monitor-save-state"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span id="monitor-save-state-text">未开始保存</span>
+                  </div>
+                </div>
+
+                <div class="monitor-control-actions">
+                  <button
+                    class="primary-button"
+                    id="monitor-start-button"
+                    type="button"
+                  >
+                    开始监测
+                  </button>
+                  <button
+                    class="secondary-button"
+                    id="monitor-pause-button"
+                    type="button"
+                    disabled
+                  >
+                    暂停
+                  </button>
+                  <button
+                    class="secondary-button"
+                    id="monitor-resume-button"
+                    type="button"
+                    disabled
+                  >
+                    恢复
+                  </button>
+                  <button
+                    class="secondary-button monitor-stop-button"
+                    id="monitor-stop-button"
+                    type="button"
+                    disabled
+                  >
+                    停止
+                  </button>
+                </div>
+
+                <p class="monitor-storage-message" id="monitor-storage-message" role="status">
+                  正在读取本地监测数据。
+                </p>
+
+                <div class="monitor-method-note">
+                  <p>
+                    以下指标是浏览器 Fetch 的应用层观测，不是 Ping、RTT、TCP 握手耗时或网络丢包率。
+                  </p>
+                  <p>
+                    HTTP 4xx/5xx 可以产生请求耗时，但不会计为业务成功。
+                  </p>
+                  <p>
+                    页面刷新后，实时指标最多读取最近 1,000 条历史样本；完整趋势与对比请在“历史与趋势”中查询。
+                  </p>
+                </div>
+              </section>
+
+              <section class="monitor-live-panel" data-monitor-view="live">
+                <div class="monitor-section-heading">
+                  <div>
+                    <p class="result-label">实时结果</p>
+                    <h3>质量指标</h3>
+                  </div>
+                </div>
+
+                <dl class="monitor-stat-grid" aria-live="polite">
+                  <div><dt>样本总数</dt><dd id="monitor-stat-count">0</dd></div>
+                  <div><dt>平均请求耗时</dt><dd id="monitor-stat-average">--</dd></div>
+                  <div><dt>最小耗时</dt><dd id="monitor-stat-min">--</dd></div>
+                  <div><dt>最大耗时</dt><dd id="monitor-stat-max">--</dd></div>
+                  <div><dt>中位数</dt><dd id="monitor-stat-median">--</dd></div>
+                  <div><dt>P95</dt><dd id="monitor-stat-p95">--</dd></div>
+                  <div><dt>成功率</dt><dd id="monitor-stat-success">0%</dd></div>
+                  <div><dt>失败率</dt><dd id="monitor-stat-failure">0%</dd></div>
+                  <div><dt>超时次数</dt><dd id="monitor-stat-timeout">0</dd></div>
+                  <div><dt>连续失败</dt><dd id="monitor-stat-streak">0</dd></div>
+                </dl>
+
+                <div class="monitor-target-results" id="monitor-target-results"></div>
+              </section>
+
+              <section
+                class="monitor-history-view"
+                data-monitor-view="history"
+                hidden
+              >
+                <div class="monitor-section-heading">
+                  <div>
+                    <p class="result-label">历史与趋势</p>
+                    <h3>已持久化采样</h3>
+                  </div>
+                  <button
+                    class="secondary-button"
+                    id="monitor-clear-history-button"
+                    type="button"
+                    disabled
+                  >
+                    清空全部历史
+                  </button>
+                </div>
+
+                <form class="monitor-history-filters" id="monitor-history-filters">
+                  <div class="field-group">
+                    <label for="monitor-history-target">监测目标</label>
+                    <div class="select-shell">
+                      <select id="monitor-history-target">
+                        <option value="">全部目标</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <label for="monitor-history-preset">时间范围</label>
+                    <div class="select-shell">
+                      <select id="monitor-history-preset">
+                        <option value="1h">最近 1 小时</option>
+                        <option value="24h" selected>最近 24 小时</option>
+                        <option value="7d">最近 7 天</option>
+                        <option value="all">全部历史</option>
+                        <option value="custom">自定义</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field-group monitor-custom-time" hidden>
+                    <label for="monitor-history-start">开始时间</label>
+                    <input id="monitor-history-start" type="datetime-local" />
+                  </div>
+                  <div class="field-group monitor-custom-time" hidden>
+                    <label for="monitor-history-end">结束时间</label>
+                    <input id="monitor-history-end" type="datetime-local" />
+                  </div>
+                  <button
+                    class="primary-button"
+                    id="monitor-history-query-button"
+                    type="submit"
+                  >
+                    查询历史
+                  </button>
+                </form>
+                <p class="monitor-time-rule">
+                  时间按当前浏览器本地时区解释，范围包含开始时间、不包含结束时间；相邻时间段不会重复计入边界样本。
+                </p>
+
+                <div class="monitor-history-toolbar">
+                  <p
+                    id="monitor-history-summary"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    尚未查询历史。
+                  </p>
+                  <div class="monitor-history-actions">
+                    <button
+                      class="secondary-button"
+                      id="monitor-delete-target-history-button"
+                      type="button"
+                      disabled
+                    >
+                      删除当前目标历史
+                    </button>
+                    <button
+                      class="secondary-button"
+                      id="monitor-export-filtered-button"
+                      type="button"
+                      disabled
+                    >
+                      导出当前筛选
+                    </button>
+                    <button
+                      class="secondary-button"
+                      id="monitor-export-all-button"
+                      type="button"
+                      disabled
+                    >
+                      导出全部历史
+                    </button>
+                  </div>
+                </div>
+
+                <div class="monitor-chart-targets">
+                  <strong>图表目标（最多 5 个）</strong>
+                  <div id="monitor-chart-target-list"></div>
+                </div>
+
+                <article class="monitor-chart-card">
+                  <header>
+                    <h4>请求耗时趋势</h4>
+                    <p id="monitor-duration-chart-summary">暂无图表数据。</p>
+                  </header>
+                  <svg
+                    class="monitor-chart"
+                    id="monitor-duration-chart"
+                    aria-label="HTTP 请求耗时趋势图"
+                  ></svg>
+                  <p class="monitor-chart-note" id="monitor-duration-chart-note"></p>
+                </article>
+
+                <article class="monitor-chart-card">
+                  <header>
+                    <h4>成功率趋势</h4>
+                    <p id="monitor-success-chart-summary">暂无图表数据。</p>
+                  </header>
+                  <svg
+                    class="monitor-chart"
+                    id="monitor-success-chart"
+                    aria-label="HTTP 请求成功率趋势图"
+                  ></svg>
+                  <p class="monitor-chart-note" id="monitor-success-chart-note"></p>
+                </article>
+
+                <div class="monitor-history-list" id="monitor-history-list"></div>
+                <button
+                  class="secondary-button monitor-load-more"
+                  id="monitor-history-load-more"
+                  type="button"
+                  hidden
+                >
+                  加载更多
+                </button>
+              </section>
+
+              <section
+                class="monitor-compare-view"
+                data-monitor-view="compare"
+                hidden
+              >
+                <div class="monitor-section-heading">
+                  <div>
+                    <p class="result-label">时间段对比</p>
+                    <h3>相同目标指标变化</h3>
+                  </div>
+                </div>
+
+                <form class="monitor-compare-form" id="monitor-compare-form">
+                  <div class="field-group">
+                    <label for="monitor-compare-target">监测目标</label>
+                    <div class="select-shell">
+                      <select id="monitor-compare-target"></select>
+                    </div>
+                  </div>
+                  <div class="field-group">
+                    <label for="monitor-baseline-start">基准开始</label>
+                    <input id="monitor-baseline-start" type="datetime-local" />
+                  </div>
+                  <div class="field-group">
+                    <label for="monitor-baseline-end">基准结束</label>
+                    <input id="monitor-baseline-end" type="datetime-local" />
+                  </div>
+                  <div class="field-group">
+                    <label for="monitor-current-start">对比开始</label>
+                    <input id="monitor-current-start" type="datetime-local" />
+                  </div>
+                  <div class="field-group">
+                    <label for="monitor-current-end">对比结束</label>
+                    <input id="monitor-current-end" type="datetime-local" />
+                  </div>
+                  <button
+                    class="primary-button"
+                    id="monitor-compare-button"
+                    type="submit"
+                  >
+                    开始对比
+                  </button>
+                </form>
+
+                <p
+                  class="monitor-storage-message"
+                  id="monitor-compare-status"
+                  role="status"
+                  aria-live="polite"
+                >
+                  请选择同一个目标和两个有效时间段。
+                </p>
+                <div class="monitor-compare-grid" id="monitor-compare-results"></div>
               </section>
             </section>
           </div>

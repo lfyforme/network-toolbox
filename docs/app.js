@@ -212,6 +212,104 @@ const networkDiagnosisCopyStatus = document.querySelector(
   "#network-diagnosis-copy-status"
 );
 
+const monitorTargetForm = document.querySelector("#monitor-target-form");
+const monitorTargetName = document.querySelector("#monitor-target-name");
+const monitorTargetUrl = document.querySelector("#monitor-target-url");
+const monitorTargetError = document.querySelector("#monitor-target-error");
+const monitorTargetLimit = document.querySelector("#monitor-target-limit");
+const monitorTargetList = document.querySelector("#monitor-target-list");
+const monitorSaveTargetButton = document.querySelector(
+  "#monitor-save-target-button"
+);
+const monitorSaveTargetLabel = document.querySelector(
+  "#monitor-save-target-label"
+);
+const monitorCancelEditButton = document.querySelector(
+  "#monitor-cancel-edit-button"
+);
+const monitorInterval = document.querySelector("#monitor-interval");
+const monitorRunState = document.querySelector("#monitor-run-state");
+const monitorRunStateText = document.querySelector("#monitor-run-state-text");
+const monitorSaveState = document.querySelector("#monitor-save-state");
+const monitorSaveStateText = document.querySelector("#monitor-save-state-text");
+const monitorStartButton = document.querySelector("#monitor-start-button");
+const monitorPauseButton = document.querySelector("#monitor-pause-button");
+const monitorResumeButton = document.querySelector("#monitor-resume-button");
+const monitorStopButton = document.querySelector("#monitor-stop-button");
+const monitorStorageMessage = document.querySelector(
+  "#monitor-storage-message"
+);
+const monitorClearHistoryButton = document.querySelector(
+  "#monitor-clear-history-button"
+);
+const monitorStatCount = document.querySelector("#monitor-stat-count");
+const monitorStatAverage = document.querySelector("#monitor-stat-average");
+const monitorStatMin = document.querySelector("#monitor-stat-min");
+const monitorStatMax = document.querySelector("#monitor-stat-max");
+const monitorStatMedian = document.querySelector("#monitor-stat-median");
+const monitorStatP95 = document.querySelector("#monitor-stat-p95");
+const monitorStatSuccess = document.querySelector("#monitor-stat-success");
+const monitorStatFailure = document.querySelector("#monitor-stat-failure");
+const monitorStatTimeout = document.querySelector("#monitor-stat-timeout");
+const monitorStatStreak = document.querySelector("#monitor-stat-streak");
+const monitorTargetResults = document.querySelector("#monitor-target-results");
+const monitorViewButtons = Array.from(
+  document.querySelectorAll("[data-monitor-view-button]")
+);
+const monitorViewPanels = Array.from(
+  document.querySelectorAll("[data-monitor-view]")
+);
+const monitorHistoryFilters = document.querySelector("#monitor-history-filters");
+const monitorHistoryQueryButton = document.querySelector(
+  "#monitor-history-query-button"
+);
+const monitorHistoryTarget = document.querySelector("#monitor-history-target");
+const monitorHistoryPreset = document.querySelector("#monitor-history-preset");
+const monitorHistoryStart = document.querySelector("#monitor-history-start");
+const monitorHistoryEnd = document.querySelector("#monitor-history-end");
+const monitorCustomTimeFields = Array.from(
+  document.querySelectorAll(".monitor-custom-time")
+);
+const monitorHistorySummary = document.querySelector("#monitor-history-summary");
+const monitorDeleteTargetHistoryButton = document.querySelector(
+  "#monitor-delete-target-history-button"
+);
+const monitorExportFilteredButton = document.querySelector(
+  "#monitor-export-filtered-button"
+);
+const monitorExportAllButton = document.querySelector(
+  "#monitor-export-all-button"
+);
+const monitorChartTargetList = document.querySelector(
+  "#monitor-chart-target-list"
+);
+const monitorDurationChart = document.querySelector("#monitor-duration-chart");
+const monitorDurationChartSummary = document.querySelector(
+  "#monitor-duration-chart-summary"
+);
+const monitorDurationChartNote = document.querySelector(
+  "#monitor-duration-chart-note"
+);
+const monitorSuccessChart = document.querySelector("#monitor-success-chart");
+const monitorSuccessChartSummary = document.querySelector(
+  "#monitor-success-chart-summary"
+);
+const monitorSuccessChartNote = document.querySelector(
+  "#monitor-success-chart-note"
+);
+const monitorHistoryList = document.querySelector("#monitor-history-list");
+const monitorHistoryLoadMore = document.querySelector(
+  "#monitor-history-load-more"
+);
+const monitorCompareForm = document.querySelector("#monitor-compare-form");
+const monitorCompareTarget = document.querySelector("#monitor-compare-target");
+const monitorBaselineStart = document.querySelector("#monitor-baseline-start");
+const monitorBaselineEnd = document.querySelector("#monitor-baseline-end");
+const monitorCurrentStart = document.querySelector("#monitor-current-start");
+const monitorCurrentEnd = document.querySelector("#monitor-current-end");
+const monitorCompareStatus = document.querySelector("#monitor-compare-status");
+const monitorCompareResults = document.querySelector("#monitor-compare-results");
+
 // 只保存在当前页面内存中，不写入 LocalStorage，也不发送给本站服务器。
 let currentPublicIp = "";
 let currentDnsResultText = "";
@@ -230,6 +328,55 @@ let currentHttpCheckSession = null;
 let networkDiagnosisRunId = 0;
 let currentNetworkDiagnosisSession = null;
 let currentNetworkDiagnosisReport = null;
+let monitorStorage = null;
+let monitorStorageReady = false;
+let monitorTargets = [];
+let monitorRecentSamples = [];
+let monitorSettings = null;
+let monitorEditingTargetId = null;
+let currentMonitorSession = null;
+let monitorPersistenceQueue = Promise.resolve();
+let monitorUiGeneration = 0;
+let monitorActionPending = false;
+let monitorCurrentView = "live";
+let monitorHistorySamples = [];
+let monitorHistoryVisibleCount = 0;
+let monitorHistoryQueryId = 0;
+let monitorCompareQueryId = 0;
+let monitorHistoryHasQueried = false;
+let monitorHistoryFilterDirty = true;
+let monitorAppliedHistoryFilter = null;
+let monitorPendingWrites = 0;
+let monitorWriteFailed = false;
+let monitorSessionWriteFailed = false;
+let monitorSessionClaimed = false;
+let monitorChartTargetIds = [];
+
+const monitorTabId =
+  window.crypto && typeof window.crypto.randomUUID === "function"
+    ? window.crypto.randomUUID()
+    : "monitor-tab-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+const monitorTabChannel =
+  typeof window.BroadcastChannel === "function"
+    ? new window.BroadcastChannel("network-toolbox-monitor-tabs")
+    : null;
+
+if (monitorTabChannel) {
+  monitorTabChannel.addEventListener("message", function (event) {
+    const message = event.data || {};
+    if (
+      message.type === "monitor-tab-probe" &&
+      message.senderId !== monitorTabId &&
+      monitorSessionClaimed
+    ) {
+      monitorTabChannel.postMessage({
+        type: "monitor-tab-alive",
+        requestId: message.requestId,
+        senderId: monitorTabId,
+      });
+    }
+  });
+}
 
 const DNS_STATUS_NAMES = {
   0: "NOERROR",
@@ -2287,7 +2434,7 @@ function exportNetworkDiagnosisJson() {
   link.remove();
   window.setTimeout(function () {
     URL.revokeObjectURL(objectUrl);
-  }, 0);
+  }, 1000);
 }
 
 async function startNetworkDiagnosis(event) {
@@ -2375,6 +2522,1971 @@ window.addEventListener("pagehide", function () {
   }
 });
 
+function setMonitorStorageMessage(message, tone) {
+  monitorStorageMessage.textContent = message;
+  monitorStorageMessage.classList.remove("is-error", "is-warning");
+  if (tone === "error") {
+    monitorStorageMessage.classList.add("is-error");
+  } else if (tone === "warning") {
+    monitorStorageMessage.classList.add("is-warning");
+  }
+}
+
+function showMonitorTargetError(message) {
+  monitorTargetError.textContent = message;
+  monitorTargetError.hidden = false;
+  monitorTargetName.setAttribute("aria-invalid", "true");
+  monitorTargetUrl.setAttribute("aria-invalid", "true");
+}
+
+function clearMonitorTargetError() {
+  monitorTargetError.hidden = true;
+  monitorTargetError.textContent = "";
+  monitorTargetName.removeAttribute("aria-invalid");
+  monitorTargetUrl.removeAttribute("aria-invalid");
+}
+
+function getCurrentMonitorState() {
+  return currentMonitorSession
+    ? currentMonitorSession.getState()
+    : {
+        status: "idle",
+        pauseReason: null,
+        intervalMs: Number(monitorInterval.value),
+        sampleCount: 0,
+      };
+}
+
+function formatMonitorTime(value) {
+  if (!value) {
+    return "尚未采样";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "时间未知";
+  }
+
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+function formatMonitorMetric(value, suffix) {
+  if (value === null || value === undefined) {
+    return "--";
+  }
+  return String(value) + (suffix || "");
+}
+
+function getLatestMonitorSample(samples) {
+  let latest = null;
+
+  samples.forEach(function (sample) {
+    const time = Date.parse(sample.sampledAt || sample.completedAt || "");
+    const latestTime = latest
+      ? Date.parse(latest.sampledAt || latest.completedAt || "")
+      : -Infinity;
+    if (!latest || (!Number.isNaN(time) && time >= latestTime)) {
+      latest = sample;
+    }
+  });
+
+  return latest;
+}
+
+function getDisplayedMonitorSamples() {
+  return currentMonitorSession
+    ? currentMonitorSession.getSamples()
+    : monitorRecentSamples.slice();
+}
+
+function setMonitorSaveState(state, text) {
+  monitorSaveState.classList.remove(
+    "is-saving",
+    "is-saved",
+    "is-failed",
+    "is-pending"
+  );
+  if (state) {
+    monitorSaveState.classList.add("is-" + state);
+  }
+  monitorSaveStateText.textContent = text;
+}
+
+function hasMonitorWriteFailure() {
+  return monitorWriteFailed || monitorSessionWriteFailed;
+}
+
+function setMonitorSavedState(text) {
+  if (hasMonitorWriteFailure()) {
+    setMonitorSaveState("failed", "仍有写入失败 · " + text);
+  } else {
+    setMonitorSaveState("saved", text);
+  }
+}
+
+function formatDateTimeInput(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+function getMonitorHistoryRange(preset) {
+  const end = Date.now();
+
+  if (preset === "all") {
+    return { startTime: null, endTime: null };
+  }
+  if (preset === "custom") {
+    const startDate = new Date(monitorHistoryStart.value);
+    const endDate = new Date(monitorHistoryEnd.value);
+    if (
+      Number.isNaN(startDate.getTime()) ||
+      Number.isNaN(endDate.getTime()) ||
+      startDate.getTime() > endDate.getTime()
+    ) {
+      throw new RangeError("自定义历史时间范围无效。");
+    }
+    return {
+      startTime: startDate.toISOString(),
+      endTime: endDate.toISOString(),
+    };
+  }
+
+  const duration =
+    preset === "1h"
+      ? 60 * 60 * 1000
+      : preset === "7d"
+        ? 7 * 24 * 60 * 60 * 1000
+        : 24 * 60 * 60 * 1000;
+  return {
+    startTime: new Date(end - duration).toISOString(),
+    endTime: new Date(end).toISOString(),
+  };
+}
+
+function getMonitorHistoryFilter() {
+  const range = getMonitorHistoryRange(monitorHistoryPreset.value);
+  return {
+    targetId: monitorHistoryTarget.value || null,
+    startTime: range.startTime,
+    endTime: range.endTime,
+    preset: monitorHistoryPreset.value,
+  };
+}
+
+function isMonitorHistoryFilterCurrent() {
+  if (
+    monitorHistoryFilterDirty ||
+    !monitorAppliedHistoryFilter ||
+    !monitorHistoryHasQueried
+  ) {
+    return false;
+  }
+
+  try {
+    const current = getMonitorHistoryFilter();
+    if (
+      current.targetId !== monitorAppliedHistoryFilter.targetId ||
+      current.preset !== monitorAppliedHistoryFilter.preset
+    ) {
+      return false;
+    }
+    if (current.preset === "custom") {
+      return (
+        current.startTime === monitorAppliedHistoryFilter.startTime &&
+        current.endTime === monitorAppliedHistoryFilter.endTime
+      );
+    }
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+function invalidateMonitorHistoryActions() {
+  monitorHistoryFilterDirty = true;
+  monitorHistoryQueryId += 1;
+  monitorDeleteTargetHistoryButton.disabled = true;
+  monitorExportFilteredButton.disabled = true;
+  if (monitorHistoryHasQueried) {
+    monitorHistorySummary.textContent =
+      "筛选条件已更改，请重新查询后再删除或导出当前结果。";
+  }
+}
+
+async function loadAllMonitorSamples(filter, maxRecords) {
+  const samples = [];
+  const skipped = [];
+  let offset = 0;
+  let afterCursor = null;
+  let hasMore = true;
+  const limit = 1000;
+  const maximum = maxRecords || 50000;
+
+  while (hasMore && samples.length < maximum) {
+    const page = await monitorStorage.getSamplesPage({
+      targetId: filter.targetId,
+      startTime: filter.startTime,
+      endTime: filter.endTime,
+      limit: Math.min(limit, maximum - samples.length),
+      afterCursor: afterCursor,
+      offset: offset,
+      descending: true,
+    });
+    samples.push(...page.items);
+    skipped.push(...page.skipped);
+    hasMore = page.nextCursor !== null;
+    afterCursor = page.nextCursor;
+    offset = page.nextOffset === null ? samples.length : page.nextOffset;
+  }
+
+  return {
+    samples,
+    skipped,
+    truncated: hasMore || samples.length >= maximum,
+  };
+}
+
+function getMonitorKnownTargets() {
+  const map = new Map();
+  monitorTargets.forEach(function (target) {
+    map.set(target.id, target);
+  });
+  monitorHistorySamples.forEach(function (sample) {
+    if (!map.has(sample.targetId)) {
+      map.set(sample.targetId, {
+        id: sample.targetId,
+        name: sample.targetName,
+        safeUrl: sample.safeUrl,
+      });
+    }
+  });
+  return Array.from(map.values());
+}
+
+function fillMonitorTargetSelect(select, includeAll) {
+  const previous = select.value;
+  select.replaceChildren();
+
+  if (includeAll) {
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = "全部目标";
+    select.append(all);
+  }
+
+  getMonitorKnownTargets().forEach(function (target) {
+    const option = document.createElement("option");
+    option.value = target.id;
+    option.textContent = target.name;
+    select.append(option);
+  });
+
+  if (
+    previous &&
+    Array.from(select.options).some(function (option) {
+      return option.value === previous;
+    })
+  ) {
+    select.value = previous;
+  } else if (!includeAll && select.options.length > 0) {
+    select.value = select.options[0].value;
+  }
+}
+
+function renderMonitorChartTargetChoices() {
+  const available = getMonitorKnownTargets().slice(0, 10);
+  const validIds = new Set(
+    available.map(function (target) {
+      return target.id;
+    })
+  );
+  monitorChartTargetIds = monitorChartTargetIds.filter(function (id) {
+    return validIds.has(id);
+  });
+
+  if (monitorChartTargetIds.length === 0) {
+    monitorChartTargetIds = available.slice(0, 5).map(function (target) {
+      return target.id;
+    });
+  }
+
+  monitorChartTargetList.replaceChildren();
+  if (available.length === 0) {
+    const empty = document.createElement("span");
+    empty.textContent = "暂无可用于图表的目标。";
+    monitorChartTargetList.append(empty);
+    return;
+  }
+
+  available.forEach(function (target) {
+    const label = document.createElement("label");
+    label.className = "monitor-chart-target-option";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = target.id;
+    checkbox.checked = monitorChartTargetIds.indexOf(target.id) >= 0;
+    const text = document.createElement("span");
+    text.textContent = target.name;
+    label.append(checkbox, text);
+    monitorChartTargetList.append(label);
+  });
+}
+
+function syncMonitorSelectors() {
+  fillMonitorTargetSelect(monitorHistoryTarget, true);
+  fillMonitorTargetSelect(monitorCompareTarget, false);
+  renderMonitorChartTargetChoices();
+}
+
+function formatMonitorCategory(category) {
+  if (category === "idle") {
+    return "等待采样";
+  }
+  return HttpCheck.getResultLabel(category);
+}
+
+function createMonitorHistoryItem(sampleValue) {
+  const item = document.createElement("article");
+  item.className = "monitor-history-item";
+
+  const target = document.createElement("strong");
+  target.textContent = sampleValue.targetName;
+
+  const time = document.createElement("span");
+  time.textContent = "采样：" + formatMonitorTime(sampleValue.sampledAt);
+
+  const result = document.createElement("span");
+  result.textContent =
+    "耗时：" +
+    Math.max(0, Math.round(sampleValue.durationMs)) +
+    " ms · HTTP：" +
+    (typeof sampleValue.httpStatus === "number"
+      ? sampleValue.httpStatus
+      : "未取得") +
+    " · " +
+    formatMonitorCategory(sampleValue.category);
+
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "secondary-button monitor-target-danger";
+  deleteButton.dataset.deleteMonitorSample = sampleValue.id;
+  deleteButton.textContent = "删除";
+  deleteButton.disabled = monitorActionPending;
+
+  item.append(target, time, result, deleteButton);
+  return item;
+}
+
+function renderMonitorHistoryList() {
+  monitorHistoryList.replaceChildren();
+  const visible = monitorHistorySamples.slice(0, monitorHistoryVisibleCount);
+
+  if (visible.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "monitor-empty";
+    empty.textContent = "当前筛选条件下没有历史记录。";
+    monitorHistoryList.append(empty);
+  } else {
+    visible.forEach(function (sampleValue) {
+      monitorHistoryList.append(createMonitorHistoryItem(sampleValue));
+    });
+  }
+
+  monitorHistoryLoadMore.hidden =
+    monitorHistoryVisibleCount >= monitorHistorySamples.length;
+}
+
+function getSelectedMonitorChartTargets() {
+  return getMonitorKnownTargets().filter(function (target) {
+    return monitorChartTargetIds.indexOf(target.id) >= 0;
+  });
+}
+
+function renderMonitorCharts() {
+  if (typeof NetworkMonitorChart === "undefined") {
+    return;
+  }
+
+  const targets = getSelectedMonitorChartTargets();
+  if (monitorChartTargetIds.length > NetworkMonitorChart.MAX_SERIES) {
+    setMonitorStorageMessage(
+      "图表最多同时显示 5 个目标，请取消多余选择。",
+      "error"
+    );
+    return;
+  }
+
+  const filter =
+    monitorAppliedHistoryFilter || getMonitorHistoryFilter();
+  const durationModel = NetworkMonitorChart.computeDurationTrend({
+    samples: monitorHistorySamples,
+    targets,
+    startTime: filter.startTime,
+    endTime: filter.endTime,
+    monitorCore: NetworkMonitor,
+  });
+  const successModel = NetworkMonitorChart.computeSuccessTrend({
+    samples: monitorHistorySamples,
+    targets,
+    startTime: filter.startTime,
+    endTime: filter.endTime,
+    monitorCore: NetworkMonitor,
+  });
+  const compact = window.matchMedia("(max-width: 600px)").matches;
+
+  NetworkMonitorChart.renderSvgChart(
+    monitorDurationChart,
+    durationModel,
+    {
+      compact: compact,
+      description:
+        "所选历史时间范围内，各目标浏览器 Fetch 响应头耗时。",
+    }
+  );
+  NetworkMonitorChart.renderSvgChart(
+    monitorSuccessChart,
+    successModel,
+    {
+      compact: compact,
+      description:
+        "所选历史时间范围内，仅 category=success 的记录计为成功。",
+    }
+  );
+
+  monitorDurationChartSummary.textContent = durationModel.empty
+    ? "当前筛选范围没有可读取的 HTTP 响应耗时。"
+    : "平均 " +
+      formatMonitorMetric(durationModel.averageDurationMs, " ms") +
+      " · P95 " +
+      formatMonitorMetric(durationModel.p95DurationMs, " ms");
+  monitorDurationChartNote.textContent =
+    durationModel.aggregatePointCount > 0
+      ? "为控制图表密度，显示 " +
+        durationModel.aggregatePointCount +
+        " 个时间聚合点；IndexedDB 原始样本未修改。"
+      : "图表展示原始采样点。";
+  monitorSuccessChartSummary.textContent =
+    successModel.empty
+      ? "当前筛选范围没有有效成功率样本。"
+      : "有效样本 " +
+        successModel.sampleCount +
+        " 条" +
+        (successModel.lowSampleWarning
+          ? "，样本过少，不建议据此判断稳定性。"
+          : "。");
+  monitorSuccessChartNote.textContent =
+    successModel.aggregatePointCount > 0
+      ? "成功率按时间桶聚合，聚合点同时保留样本数；取消请求未计入。"
+      : "每个采样点显示对应成功率；取消请求未计入。";
+}
+
+function updateMonitorHistorySummary(filter, skippedCount, truncated) {
+  const rangeText =
+    filter.preset === "all"
+      ? "全部历史"
+      : (filter.startTime ? formatMonitorTime(filter.startTime) : "最早") +
+        " 至 " +
+        (filter.endTime ? formatMonitorTime(filter.endTime) : "现在");
+  monitorHistorySummary.textContent =
+    "记录数量：" +
+    monitorHistorySamples.length +
+    " · 范围：" +
+    rangeText +
+    (skippedCount > 0 ? " · 已跳过 " + skippedCount + " 条损坏记录" : "") +
+    (truncated ? " · 已达到 50,000 条查询上限" : "");
+}
+
+async function runMonitorHistoryQuery(forceWhileBusy) {
+  if (!monitorStorageReady || (monitorActionPending && !forceWhileBusy)) {
+    return;
+  }
+
+  let filter;
+  try {
+    filter = getMonitorHistoryFilter();
+  } catch (error) {
+    monitorHistorySummary.textContent = "历史时间范围无效。";
+    return;
+  }
+  // “全部历史”也会固定查询结束时间，避免分页期间新样本改变页偏移。
+  if (!filter.endTime) {
+    filter.endTime = new Date().toISOString();
+  }
+
+  const queryId = ++monitorHistoryQueryId;
+  monitorAppliedHistoryFilter = { ...filter };
+  monitorHistorySummary.textContent = "正在通过 IndexedDB 索引查询历史...";
+  monitorDeleteTargetHistoryButton.disabled =
+    !filter.targetId || !isMonitorHistoryFilterCurrent();
+  monitorExportFilteredButton.disabled = true;
+
+  try {
+    const result = await loadAllMonitorSamples(filter);
+    if (queryId !== monitorHistoryQueryId) {
+      return;
+    }
+
+    monitorHistorySamples = result.samples;
+    monitorHistoryVisibleCount = Math.min(100, result.samples.length);
+    monitorHistoryHasQueried = true;
+    monitorAppliedHistoryFilter.truncated = result.truncated;
+    syncMonitorSelectors();
+    monitorHistoryFilterDirty = false;
+    updateMonitorHistorySummary(
+      filter,
+      result.skipped.length,
+      result.truncated
+    );
+    monitorDeleteTargetHistoryButton.disabled =
+      !filter.targetId || !isMonitorHistoryFilterCurrent();
+    monitorExportFilteredButton.disabled =
+      result.samples.length === 0 || !isMonitorHistoryFilterCurrent();
+    renderMonitorHistoryList();
+    renderMonitorCharts();
+  } catch (error) {
+    if (queryId !== monitorHistoryQueryId) {
+      return;
+    }
+    monitorHistorySamples = [];
+    monitorHistoryVisibleCount = 0;
+    monitorHistoryHasQueried = true;
+    monitorHistoryFilterDirty = true;
+    monitorHistorySummary.textContent =
+      "历史查询失败，请检查浏览器存储权限或数据库状态。";
+    monitorExportFilteredButton.disabled = true;
+    renderMonitorHistoryList();
+    renderMonitorCharts();
+  }
+}
+
+function setMonitorView(view) {
+  monitorCurrentView = view;
+  monitorViewButtons.forEach(function (button) {
+    const active = button.dataset.monitorViewButton === view;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  monitorViewPanels.forEach(function (panel) {
+    panel.hidden = panel.dataset.monitorView !== view;
+  });
+
+  if (view === "history" && !monitorHistoryHasQueried) {
+    void runMonitorHistoryQuery();
+  }
+}
+
+async function deleteMonitorSample(sampleId) {
+  if (monitorActionPending) {
+    return;
+  }
+  if (!window.confirm("删除这一条历史样本？此操作不可撤销。")) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+  try {
+    await monitorStorage.deleteSample(sampleId);
+    setMonitorStorageMessage("单条历史样本已删除。", "warning");
+    await runMonitorHistoryQuery(true);
+  } catch (error) {
+    setMonitorStorageMessage("单条历史删除失败。", "error");
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+async function deleteSelectedTargetHistory() {
+  if (
+    monitorActionPending ||
+    !monitorAppliedHistoryFilter ||
+    !isMonitorHistoryFilterCurrent()
+  ) {
+    setMonitorStorageMessage(
+      "筛选条件已更改，请先重新查询历史。",
+      "warning"
+    );
+    return;
+  }
+  const targetId = monitorAppliedHistoryFilter.targetId;
+  if (!targetId) {
+    return;
+  }
+  const target = getMonitorKnownTargets().find(function (item) {
+    return item.id === targetId;
+  });
+  const label = target ? target.name : targetId;
+  if (!window.confirm("删除目标“" + label + "”的全部历史？目标配置会保留。")) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+  try {
+    const result = await monitorStorage.deleteSamplesByTarget(targetId);
+    setMonitorStorageMessage(
+      "已删除该目标的 " + result.deletedCount + " 条历史；目标配置保留。",
+      "warning"
+    );
+    await runMonitorHistoryQuery(true);
+  } catch (error) {
+    setMonitorStorageMessage("目标历史删除失败。", "error");
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+function downloadMonitorJson(payload, fileName) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(function () {
+    URL.revokeObjectURL(objectUrl);
+  }, 0);
+}
+
+async function exportMonitorHistory(mode) {
+  if (!monitorStorageReady || monitorActionPending) {
+    return;
+  }
+
+  let filter = { targetId: null, startTime: null, endTime: null, preset: "all" };
+  let samples = [];
+  const exportMode = mode;
+
+  try {
+    if (mode === "filtered") {
+      if (!monitorAppliedHistoryFilter || !isMonitorHistoryFilterCurrent()) {
+        setMonitorStorageMessage(
+          "筛选条件已更改，请先重新查询再导出当前结果。",
+          "warning"
+        );
+        return;
+      }
+      filter = { ...monitorAppliedHistoryFilter };
+      samples = monitorHistorySamples.slice();
+    } else {
+      const stats = await monitorStorage.getStorageStats();
+      if (stats.sampleCount === 0) {
+        setMonitorStorageMessage("没有可导出的历史数据。", "warning");
+        return;
+      }
+      const result = await loadAllMonitorSamples(filter);
+      samples = result.samples;
+      filter.truncated = result.truncated;
+    }
+
+    if (samples.length === 0) {
+      setMonitorStorageMessage("当前筛选结果为空，没有生成 JSON 文件。", "warning");
+      return;
+    }
+    if (
+      !window.confirm(
+        "预计导出 " +
+          samples.length +
+          " 条采样记录" +
+          (filter.truncated ? "（已达到 50,000 条上限）" : "") +
+          "。JSON 只会在本地生成，是否继续？"
+      )
+    ) {
+      return;
+    }
+
+    const [targetsResult, sessionsResult] = await Promise.all([
+      monitorStorage.getTargets(),
+      monitorStorage.getSessions(),
+    ]);
+    const sampleTargetIds = new Set(
+      samples.map(function (sampleValue) {
+        return sampleValue.targetId;
+      })
+    );
+    const sampleSessionIds = new Set(
+      samples.map(function (sampleValue) {
+        return sampleValue.sessionId;
+      })
+    );
+    const exportTargets =
+      exportMode === "all"
+        ? targetsResult.items
+        : targetsResult.items.filter(function (target) {
+            return sampleTargetIds.has(target.id);
+          });
+    const exportSessions =
+      exportMode === "all"
+        ? sessionsResult.items
+        : sessionsResult.items.filter(function (sessionValue) {
+            return sampleSessionIds.has(sessionValue.id);
+          });
+    const exportedAt = Date.now();
+    const payload = NetworkMonitorAnalysis.buildExportPayload({
+      targets: exportTargets,
+      sessions: exportSessions,
+      samples,
+      filters: filter,
+      now: function () {
+        return exportedAt;
+      },
+      monitorCore: NetworkMonitor,
+    });
+    downloadMonitorJson(
+      payload,
+      NetworkMonitorAnalysis.buildExportFileName(exportedAt)
+    );
+    setMonitorStorageMessage(
+      "已生成含 " + samples.length + " 条采样记录的本地 JSON 文件。"
+    );
+  } catch (error) {
+    setMonitorStorageMessage("JSON 导出失败，未生成文件。", "error");
+  }
+}
+
+function renderMonitorComparison(result) {
+  monitorCompareResults.replaceChildren();
+  const labels = {
+    sampleCount: "样本数量",
+    averageDurationMs: "平均请求耗时",
+    p95DurationMs: "P95",
+    minDurationMs: "最小耗时",
+    maxDurationMs: "最大耗时",
+    successRate: "成功率",
+    failureRate: "失败率",
+    timeoutCount: "超时次数",
+  };
+  const units = {
+    averageDurationMs: " ms",
+    p95DurationMs: " ms",
+    minDurationMs: " ms",
+    maxDurationMs: " ms",
+    successRate: "%",
+    failureRate: "%",
+  };
+
+  const header = document.createElement("div");
+  header.className = "monitor-compare-row is-header";
+  ["指标", "基准时间段", "对比时间段", "绝对变化", "百分比变化"].forEach(
+    function (text) {
+      const item = document.createElement("span");
+      item.textContent = text;
+      header.append(item);
+    }
+  );
+  monitorCompareResults.append(header);
+
+  Object.keys(labels).forEach(function (field) {
+    const baselineValue = result.baseline.statistics[field];
+    const currentValue = result.current.statistics[field];
+    const change = result.changes[field];
+    const row = document.createElement("div");
+    row.className = "monitor-compare-row";
+    const suffix = units[field] || "";
+    const values = [
+      labels[field],
+      formatMonitorMetric(baselineValue, suffix),
+      formatMonitorMetric(currentValue, suffix),
+      formatMonitorMetric(change.absolute, suffix),
+      change.percentUnavailable || change.percent === null
+        ? "无法计算（基准为空或 0）"
+        : (change.percent > 0 ? "+" : "") + change.percent + "%",
+    ];
+    values.forEach(function (value) {
+      const item = document.createElement("span");
+      item.textContent = value;
+      row.append(item);
+    });
+    monitorCompareResults.append(row);
+  });
+}
+
+async function runMonitorComparison(event) {
+  event.preventDefault();
+
+  if (monitorActionPending) {
+    return;
+  }
+
+  const targetId = monitorCompareTarget.value;
+  const baselineStart = new Date(monitorBaselineStart.value);
+  const baselineEnd = new Date(monitorBaselineEnd.value);
+  const currentStart = new Date(monitorCurrentStart.value);
+  const currentEnd = new Date(monitorCurrentEnd.value);
+
+  if (
+    !targetId ||
+    [baselineStart, baselineEnd, currentStart, currentEnd].some(function (
+      date
+    ) {
+      return Number.isNaN(date.getTime());
+    }) ||
+    baselineStart > baselineEnd ||
+    currentStart > currentEnd
+  ) {
+    monitorCompareStatus.textContent = "请选择同一个目标和两个有效时间段。";
+    monitorCompareStatus.classList.add("is-error");
+    return;
+  }
+
+  monitorActionPending = true;
+  const queryId = ++monitorCompareQueryId;
+  monitorCompareStatus.classList.remove("is-error");
+  monitorCompareStatus.textContent = "正在分批查询两个时间段...";
+  renderMonitorControls();
+
+  try {
+    const [baselineResult, currentResult] = await Promise.all([
+      loadAllMonitorSamples({
+        targetId,
+        startTime: baselineStart.toISOString(),
+        endTime: baselineEnd.toISOString(),
+      }),
+      loadAllMonitorSamples({
+        targetId,
+        startTime: currentStart.toISOString(),
+        endTime: currentEnd.toISOString(),
+      }),
+    ]);
+    if (queryId !== monitorCompareQueryId) {
+      return;
+    }
+    const truncated =
+      baselineResult.truncated === true || currentResult.truncated === true;
+    const comparison = NetworkMonitorAnalysis.comparePeriods({
+      targetId,
+      baselineSamples: baselineResult.samples,
+      currentSamples: currentResult.samples,
+      baselineStartTime: baselineStart.toISOString(),
+      baselineEndTime: baselineEnd.toISOString(),
+      currentStartTime: currentStart.toISOString(),
+      currentEndTime: currentEnd.toISOString(),
+      monitorCore: NetworkMonitor,
+    });
+    renderMonitorComparison(comparison);
+    monitorCompareStatus.textContent =
+      (comparison.empty
+        ? "至少一个时间段没有有效样本，部分变化无法计算。"
+        : "两个时间段使用相同目标和统计口径完成对比。") +
+      (truncated
+        ? " 至少一个时间段达到 50,000 条上限，对比结果不完整。"
+        : "");
+  } catch (error) {
+    if (queryId !== monitorCompareQueryId) {
+      return;
+    }
+    monitorCompareResults.replaceChildren();
+    monitorCompareStatus.textContent = "时间段对比查询失败。";
+    monitorCompareStatus.classList.add("is-error");
+  } finally {
+    if (queryId === monitorCompareQueryId) {
+      monitorActionPending = false;
+      renderMonitorControls();
+    }
+  }
+}
+
+function renderMonitorStatistics(samples) {
+  const stats = NetworkMonitor.calculateStatistics(samples);
+  monitorStatCount.textContent = String(stats.sampleCount);
+  monitorStatAverage.textContent = formatMonitorMetric(
+    stats.averageDurationMs,
+    " ms"
+  );
+  monitorStatMin.textContent = formatMonitorMetric(
+    stats.minDurationMs,
+    " ms"
+  );
+  monitorStatMax.textContent = formatMonitorMetric(
+    stats.maxDurationMs,
+    " ms"
+  );
+  monitorStatMedian.textContent = formatMonitorMetric(
+    stats.medianDurationMs,
+    " ms"
+  );
+  monitorStatP95.textContent = formatMonitorMetric(
+    stats.p95DurationMs,
+    " ms"
+  );
+  monitorStatSuccess.textContent = stats.successRate + "%";
+  monitorStatFailure.textContent = stats.failureRate + "%";
+  monitorStatTimeout.textContent = String(stats.timeoutCount);
+  monitorStatStreak.textContent = String(stats.consecutiveFailures);
+}
+
+function getMonitorResultTone(category) {
+  if (category === "success") {
+    return "success";
+  }
+  if (category === "aborted") {
+    return "warning";
+  }
+  return "error";
+}
+
+function createMonitorResultCard(target, targetSamples) {
+  const latest = getLatestMonitorSample(targetSamples);
+  const stats = NetworkMonitor.calculateStatistics(targetSamples);
+  const category = latest ? latest.category : "idle";
+  const tone =
+    category === "idle" ? "warning" : getMonitorResultTone(category);
+  const card = document.createElement("article");
+  card.className = "monitor-target-result";
+
+  const head = document.createElement("header");
+  head.className = "monitor-target-result-head";
+
+  const name = document.createElement("strong");
+  name.textContent = target.name;
+
+  const status = document.createElement("span");
+  status.className = "monitor-target-result-status is-" + tone;
+  status.textContent =
+    category === "idle"
+      ? "等待采样"
+      : HttpCheck.getResultLabel(category);
+  head.append(name, status);
+
+  const url = document.createElement("p");
+  url.className = "monitor-target-result-url";
+  url.textContent = target.safeUrl;
+
+  const details = document.createElement("div");
+  details.className = "monitor-target-result-grid";
+  const values = [
+    "最近采样：" +
+      formatMonitorTime(
+        latest && (latest.sampledAt || latest.completedAt)
+      ),
+    "最近耗时：" +
+      (latest ? Math.max(0, Math.round(latest.durationMs)) + " ms" : "--"),
+    "HTTP 状态：" +
+      (latest && typeof latest.httpStatus === "number"
+        ? latest.httpStatus
+        : "未取得"),
+    "成功 / 失败：" + stats.successCount + " / " + stats.failureCount,
+  ];
+
+  values.forEach(function (value) {
+    const item = document.createElement("span");
+    item.textContent = value;
+    details.append(item);
+  });
+
+  card.append(head, url, details);
+  return card;
+}
+
+function renderMonitorTargetResults() {
+  const samples = getDisplayedMonitorSamples();
+  monitorTargetResults.replaceChildren();
+
+  if (monitorTargets.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "monitor-empty";
+    empty.textContent = "请先添加至少一个监测目标。";
+    monitorTargetResults.append(empty);
+  } else {
+    monitorTargets.forEach(function (target) {
+      const targetSamples = samples.filter(function (sample) {
+        return sample.targetId === target.id;
+      });
+      monitorTargetResults.append(
+        createMonitorResultCard(target, targetSamples)
+      );
+    });
+  }
+
+  renderMonitorStatistics(samples);
+}
+
+function canManageMonitorTargets() {
+  const status = getCurrentMonitorState().status;
+  return (
+    monitorStorageReady &&
+    !monitorActionPending &&
+    status !== "running" &&
+    status !== "paused"
+  );
+}
+
+function renderMonitorTargetList() {
+  monitorTargetList.replaceChildren();
+  monitorTargetLimit.textContent = monitorTargets.length + " / 10";
+  const managementDisabled = !canManageMonitorTargets();
+
+  if (monitorTargets.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "monitor-empty";
+    empty.textContent = "尚未添加目标。";
+    monitorTargetList.append(empty);
+    return;
+  }
+
+  monitorTargets.forEach(function (target) {
+    const item = document.createElement("article");
+    item.className = "monitor-target-item";
+
+    const copy = document.createElement("div");
+    copy.className = "monitor-target-copy";
+    const name = document.createElement("strong");
+    name.textContent = target.name;
+    const url = document.createElement("span");
+    url.textContent = target.safeUrl;
+    copy.append(name, url);
+
+    const actions = document.createElement("div");
+    actions.className = "monitor-target-actions";
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "secondary-button";
+    editButton.dataset.monitorAction = "edit";
+    editButton.dataset.targetId = target.id;
+    editButton.textContent = "编辑";
+    editButton.disabled = managementDisabled;
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "secondary-button monitor-target-danger";
+    deleteButton.dataset.monitorAction = "delete";
+    deleteButton.dataset.targetId = target.id;
+    deleteButton.textContent = "删除";
+    deleteButton.disabled = managementDisabled;
+    actions.append(editButton, deleteButton);
+
+    item.append(copy, actions);
+    monitorTargetList.append(item);
+  });
+}
+
+function renderMonitorControls() {
+  const state = getCurrentMonitorState();
+  monitorRunState.classList.remove(
+    "is-running",
+    "is-paused",
+    "is-stopped",
+    "is-error"
+  );
+
+  let stateText = "未开始";
+  if (monitorActionPending) {
+    stateText = "处理中";
+  } else if (state.status === "running") {
+    stateText = "监测中";
+    monitorRunState.classList.add("is-running");
+  } else if (state.status === "paused") {
+    stateText =
+      state.pauseReason === "visibility" ? "页面隐藏，已暂停" : "已暂停";
+    monitorRunState.classList.add("is-paused");
+  } else if (state.status === "stopped") {
+    stateText = "已停止";
+    monitorRunState.classList.add("is-stopped");
+  }
+  monitorRunStateText.textContent = stateText;
+
+  const active =
+    state.status === "running" || state.status === "paused";
+  const managementDisabled = !canManageMonitorTargets();
+  [monitorTargetName, monitorTargetUrl, monitorSaveTargetButton].forEach(
+    function (element) {
+      element.disabled = managementDisabled;
+    }
+  );
+  monitorCancelEditButton.disabled = managementDisabled;
+  monitorInterval.disabled = active || monitorActionPending || !monitorStorageReady;
+
+  monitorStartButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    active ||
+    monitorTargets.length === 0;
+  monitorPauseButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    state.status !== "running";
+  monitorResumeButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    state.status !== "paused";
+  monitorStopButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    !active;
+  monitorClearHistoryButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    active;
+  monitorHistoryQueryButton.disabled =
+    !monitorStorageReady || monitorActionPending;
+  monitorExportAllButton.disabled =
+    !monitorStorageReady || monitorActionPending;
+  monitorExportFilteredButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    monitorHistorySamples.length === 0 ||
+    !isMonitorHistoryFilterCurrent();
+  monitorDeleteTargetHistoryButton.disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    !monitorHistoryTarget.value ||
+    !isMonitorHistoryFilterCurrent();
+  monitorHistoryLoadMore.disabled = monitorActionPending;
+  Array.from(
+    monitorChartTargetList.querySelectorAll('input[type="checkbox"]')
+  ).forEach(function (checkbox) {
+    checkbox.disabled = monitorActionPending;
+  });
+  monitorCompareTarget.disabled = !monitorStorageReady || monitorActionPending;
+  [
+    monitorBaselineStart,
+    monitorBaselineEnd,
+    monitorCurrentStart,
+    monitorCurrentEnd,
+  ].forEach(function (input) {
+    input.disabled = !monitorStorageReady || monitorActionPending;
+  });
+  document.querySelector("#monitor-compare-button").disabled =
+    !monitorStorageReady ||
+    monitorActionPending ||
+    monitorCompareTarget.options.length === 0;
+
+  renderMonitorTargetList();
+  renderMonitorTargetResults();
+}
+
+function resetMonitorTargetEditor() {
+  monitorEditingTargetId = null;
+  monitorTargetForm.reset();
+  monitorSaveTargetLabel.textContent = "添加目标";
+  monitorCancelEditButton.hidden = true;
+  clearMonitorTargetError();
+}
+
+function editMonitorTarget(targetId) {
+  const target = monitorTargets.find(function (item) {
+    return item.id === targetId;
+  });
+  if (!target) {
+    return;
+  }
+
+  monitorEditingTargetId = target.id;
+  monitorTargetName.value = target.name;
+  monitorTargetUrl.value = target.safeUrl;
+  monitorSaveTargetLabel.textContent = "保存修改";
+  monitorCancelEditButton.hidden = false;
+  clearMonitorTargetError();
+  monitorTargetName.focus();
+}
+
+async function saveMonitorTarget(event) {
+  event.preventDefault();
+
+  if (!canManageMonitorTargets()) {
+    return;
+  }
+
+  const editingTarget = monitorTargets.find(function (target) {
+    return target.id === monitorEditingTargetId;
+  });
+  const validation = NetworkMonitor.validateTarget({
+    id: editingTarget ? editingTarget.id : undefined,
+    name: monitorTargetName.value,
+    url: monitorTargetUrl.value,
+    createdAt: editingTarget ? editingTarget.createdAt : undefined,
+  });
+
+  if (!validation.valid) {
+    showMonitorTargetError(validation.error);
+    return;
+  }
+
+  const duplicate = monitorTargets.some(function (target) {
+    return (
+      target.id !== validation.target.id &&
+      target.safeUrl === validation.target.safeUrl
+    );
+  });
+  if (duplicate) {
+    showMonitorTargetError("该监测地址已经存在。");
+    return;
+  }
+  if (!editingTarget && monitorTargets.length >= NetworkMonitor.MAX_TARGETS) {
+    showMonitorTargetError("最多只能添加 10 个监测目标。");
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+
+  try {
+    const saved = await monitorStorage.saveTarget({
+      id: validation.target.id,
+      name: validation.target.name,
+      safeUrl: validation.target.safeUrl,
+      createdAt: validation.target.createdAt,
+    });
+
+    if (editingTarget) {
+      monitorTargets = monitorTargets.map(function (target) {
+        return target.id === saved.id ? saved : target;
+      });
+    } else {
+      monitorTargets.push(saved);
+    }
+    syncMonitorSelectors();
+    resetMonitorTargetEditor();
+    setMonitorSavedState("目标已保存");
+    setMonitorStorageMessage("目标配置已保存到浏览器本地。");
+  } catch (error) {
+    showMonitorTargetError("目标保存失败，请检查浏览器存储权限。");
+    setMonitorStorageMessage(
+      "目标配置未保存；本次操作没有修改持久化数据。",
+      "error"
+    );
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+async function deleteMonitorTarget(targetId) {
+  const target = monitorTargets.find(function (item) {
+    return item.id === targetId;
+  });
+  if (!target || !canManageMonitorTargets()) {
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "删除目标“" +
+      target.name +
+      "”只会移除目标配置，历史样本仍会保留。是否继续？"
+  );
+  if (!confirmed) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+
+  try {
+    await monitorStorage.deleteTarget(targetId);
+    monitorTargets = monitorTargets.filter(function (item) {
+      return item.id !== targetId;
+    });
+    syncMonitorSelectors();
+    if (monitorEditingTargetId === targetId) {
+      resetMonitorTargetEditor();
+    }
+    setMonitorStorageMessage(
+      "目标配置已删除；已有历史样本按设计保留。",
+      "warning"
+    );
+    setMonitorSavedState("目标删除已保存");
+  } catch (error) {
+    setMonitorStorageMessage("目标删除失败，配置没有被移除。", "error");
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+function upsertMonitorRecentSamples(samples) {
+  const byId = new Map();
+  monitorRecentSamples.concat(samples).forEach(function (sample) {
+    byId.set(sample.id, sample);
+  });
+  monitorRecentSamples = Array.from(byId.values())
+    .sort(function (left, right) {
+      return Date.parse(right.sampledAt) - Date.parse(left.sampledAt);
+    })
+    .slice(0, 1000);
+}
+
+async function refreshMonitorRecentSamples() {
+  const endTime = Date.now();
+  const startTime = endTime - 24 * 60 * 60 * 1000;
+  const result = await monitorStorage.getSamplesByTimeRange(
+    new Date(startTime).toISOString(),
+    new Date(endTime).toISOString(),
+    { limit: 1000, descending: true }
+  );
+  monitorRecentSamples = result.items;
+
+  if (result.skipped.length > 0) {
+    setMonitorStorageMessage(
+      "最近历史中有 " +
+        result.skipped.length +
+        " 条损坏记录已跳过，数据库未删除。",
+      "warning"
+    );
+  }
+}
+
+async function updateStoredMonitorSession(sessionId, updates) {
+  if (!monitorStorageReady || !sessionId) {
+    return false;
+  }
+
+  try {
+    await monitorStorage.updateSession(sessionId, updates);
+    monitorSessionWriteFailed = false;
+    return true;
+  } catch (error) {
+    monitorSessionWriteFailed = true;
+    setMonitorSaveState("failed", "保存失败");
+    setMonitorStorageMessage(
+      "监测会话状态未能保存到浏览器；当前页面状态仍会继续显示。",
+      "error"
+    );
+    return false;
+  }
+}
+
+function enqueueMonitorRoundPersistence(round, generation) {
+  monitorPendingWrites += 1;
+  setMonitorSaveState(
+    "saving",
+    "保存中 · " + monitorPendingWrites + " 个待写入"
+  );
+  monitorPersistenceQueue = monitorPersistenceQueue
+    .catch(function () {
+      // 前一轮保存失败后，后续轮次仍应继续尝试持久化。
+    })
+    .then(async function () {
+      try {
+        const saved = await monitorStorage.saveSamples(round.samples);
+        if (generation === monitorUiGeneration) {
+          upsertMonitorRecentSamples(round.samples);
+          setMonitorStorageMessage(
+            "本轮 " +
+              saved.savedCount +
+              " 条样本已保存；本地历史清理完成。"
+          );
+          renderMonitorControls();
+        }
+      } catch (error) {
+        if (error.code === "CLEANUP_FAILED") {
+          if (generation === monitorUiGeneration) {
+            upsertMonitorRecentSamples(round.samples);
+            setMonitorStorageMessage(
+              "本轮样本已保存，但历史清理失败；数据仍保留在浏览器中。",
+              "warning"
+            );
+            renderMonitorControls();
+          }
+          return;
+        }
+
+        if (generation === monitorUiGeneration) {
+          monitorWriteFailed = true;
+          setMonitorStorageMessage(
+            "本轮采样已产生，但持久化失败；页面实时结果仍保留，未标记为已保存。",
+            "error"
+          );
+        }
+      } finally {
+        monitorPendingWrites = Math.max(0, monitorPendingWrites - 1);
+        if (generation === monitorUiGeneration) {
+          if (monitorPendingWrites > 0) {
+            setMonitorSaveState(
+              "pending",
+              "存在未完成写入 · " + monitorPendingWrites
+            );
+          } else if (hasMonitorWriteFailure()) {
+            setMonitorSaveState("failed", "保存失败");
+          } else {
+            setMonitorSaveState("saved", "已保存");
+          }
+        }
+      }
+    });
+
+  return monitorPersistenceQueue;
+}
+
+function createMonitorSessionRecord(monitor) {
+  return {
+    id: monitor.sessionId,
+    startedAt: new Date().toISOString(),
+    endedAt: null,
+    intervalMs: monitor.intervalMs,
+    targetSnapshots: monitor.targets,
+    status: "running",
+  };
+}
+
+async function synchronizeHiddenMonitorAfterAction(monitor) {
+  if (document.visibilityState !== "hidden") {
+    return { paused: false, saved: true };
+  }
+
+  const currentState = monitor.getState();
+  if (currentState.status === "running") {
+    monitor.handleVisibilityChange(false);
+  }
+  const hiddenState = monitor.getState();
+  if (
+    hiddenState.status !== "paused" ||
+    hiddenState.pauseReason !== "visibility"
+  ) {
+    return { paused: false, saved: true };
+  }
+
+  const saved = await updateStoredMonitorSession(monitor.sessionId, {
+    status: "paused",
+    endedAt: null,
+  });
+  return { paused: true, saved };
+}
+
+async function startNetworkMonitor() {
+  if (
+    !monitorStorageReady ||
+    monitorActionPending ||
+    monitorTargets.length === 0
+  ) {
+    return;
+  }
+
+  const currentStatus = getCurrentMonitorState().status;
+  if (currentStatus === "running" || currentStatus === "paused") {
+    return;
+  }
+
+  monitorActionPending = true;
+  monitorWriteFailed = false;
+  monitorSessionWriteFailed = false;
+  monitorSessionClaimed = true;
+  setMonitorStorageMessage("正在创建监测会话并保存目标快照。");
+  resetMonitorTargetEditor();
+  renderMonitorControls();
+  const generation = ++monitorUiGeneration;
+  const intervalMs = Number(monitorInterval.value);
+  const monitor = NetworkMonitor.createMonitorSession({
+    targets: monitorTargets.map(function (target) {
+      return {
+        id: target.id,
+        name: target.name,
+        url: target.safeUrl,
+        createdAt: target.createdAt,
+      };
+    }),
+    intervalMs,
+    onSample: function () {
+      if (generation === monitorUiGeneration) {
+        renderMonitorControls();
+      }
+    },
+    onRoundComplete: function (round) {
+      void enqueueMonitorRoundPersistence(round, generation);
+    },
+    onStateChange: function () {
+      if (generation === monitorUiGeneration) {
+        renderMonitorControls();
+      }
+    },
+    onError: function () {
+      if (generation === monitorUiGeneration) {
+        setMonitorStorageMessage(
+          "本轮采样未正常完成，监测仍会按计划继续。",
+          "warning"
+        );
+      }
+    },
+  });
+
+  try {
+    monitorSettings = await monitorStorage.saveSettings({
+      ...(monitorSettings || NetworkMonitorStorage.DEFAULT_SETTINGS),
+      samplingInterval: intervalMs,
+    });
+    await monitorStorage.saveSession(createMonitorSessionRecord(monitor));
+    currentMonitorSession = monitor;
+    monitor.start();
+    const hiddenResult = await synchronizeHiddenMonitorAfterAction(monitor);
+    if (!hiddenResult.saved) {
+      currentMonitorSession.stop();
+      monitorSessionClaimed = false;
+      setMonitorStorageMessage(
+        "监测会话已创建，但页面隐藏后的暂停状态未能写入本地数据库。",
+        "error"
+      );
+    } else if (hiddenResult.paused) {
+      setMonitorSavedState("会话已保存");
+      setMonitorStorageMessage("监测会话已创建；页面隐藏，监测已自动暂停。");
+    } else {
+      setMonitorSavedState("会话已保存");
+      setMonitorStorageMessage("监测会话已创建并开始采样。");
+    }
+  } catch (error) {
+    currentMonitorSession = null;
+    monitorSessionClaimed = false;
+    monitorSessionWriteFailed = true;
+    setMonitorSaveState("failed", "会话保存失败");
+    setMonitorStorageMessage(
+      "监测会话未能保存，监测没有启动。",
+      "error"
+    );
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+async function pauseNetworkMonitor() {
+  if (!currentMonitorSession || !currentMonitorSession.pause("user")) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+  const saved = await updateStoredMonitorSession(currentMonitorSession.sessionId, {
+    status: "paused",
+    endedAt: null,
+  });
+  monitorActionPending = false;
+  setMonitorStorageMessage(
+    saved
+      ? "监测已暂停，当前轮采样已取消。"
+      : "监测已暂停，但会话状态未写入本地数据库。",
+    saved ? "" : "error"
+  );
+  if (saved) {
+    setMonitorSavedState("暂停状态已保存");
+  }
+  renderMonitorControls();
+}
+
+async function resumeNetworkMonitor() {
+  if (!currentMonitorSession) {
+    return;
+  }
+  if (document.visibilityState === "hidden") {
+    setMonitorStorageMessage(
+      "页面当前不可见，返回页面后再恢复监测。",
+      "warning"
+    );
+    return;
+  }
+  if (!currentMonitorSession.resume()) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+  const saved = await updateStoredMonitorSession(currentMonitorSession.sessionId, {
+    status: "running",
+    endedAt: null,
+  });
+  monitorActionPending = false;
+  if (!saved) {
+    setMonitorStorageMessage(
+      "监测已恢复，但会话状态未写入本地数据库。",
+      "error"
+    );
+  } else {
+    const hiddenResult = await synchronizeHiddenMonitorAfterAction(
+      currentMonitorSession
+    );
+    if (!hiddenResult.saved) {
+      setMonitorStorageMessage(
+        "监测已恢复，但页面隐藏后的暂停状态未能写入本地数据库。",
+        "error"
+      );
+    } else if (hiddenResult.paused) {
+      setMonitorSavedState("暂停状态已保存");
+      setMonitorStorageMessage("页面隐藏，监测已自动暂停。");
+    } else {
+      setMonitorSavedState("运行状态已保存");
+      setMonitorStorageMessage("监测已恢复。");
+    }
+  }
+  renderMonitorControls();
+}
+
+async function stopNetworkMonitor() {
+  if (!currentMonitorSession || !currentMonitorSession.stop()) {
+    return;
+  }
+
+  monitorSessionClaimed = false;
+  monitorActionPending = true;
+  renderMonitorControls();
+  await monitorPersistenceQueue.catch(function () {});
+  const saved = await updateStoredMonitorSession(currentMonitorSession.sessionId, {
+    status: "stopped",
+    endedAt: new Date().toISOString(),
+  });
+  monitorActionPending = false;
+  setMonitorStorageMessage(
+    saved
+      ? "监测已停止，尚未完成的采样不会进入历史。"
+      : "监测已停止，但停止状态未写入本地数据库。",
+    saved ? "" : "error"
+  );
+  if (saved) {
+    setMonitorSavedState("停止状态已保存");
+  }
+  renderMonitorControls();
+}
+
+async function clearMonitorHistory() {
+  if (!monitorStorageReady || monitorActionPending) {
+    return;
+  }
+  if (!window.confirm("清空全部监测样本和会话？目标配置与设置会保留。")) {
+    return;
+  }
+
+  monitorActionPending = true;
+  renderMonitorControls();
+  try {
+    const result = await monitorStorage.clearHistory();
+    monitorRecentSamples = [];
+    if (
+      currentMonitorSession &&
+      currentMonitorSession.getState().status === "stopped"
+    ) {
+      currentMonitorSession = null;
+    }
+    setMonitorStorageMessage(
+      "已删除 " +
+        result.deletedSamples +
+        " 条样本和 " +
+        result.deletedSessions +
+        " 个会话；目标配置与设置已保留。",
+      "warning"
+    );
+    monitorHistorySamples = [];
+    monitorHistoryVisibleCount = 0;
+    monitorHistoryHasQueried = false;
+    renderMonitorHistoryList();
+    setMonitorSavedState("历史已清空");
+    if (monitorCurrentView === "history") {
+      void runMonitorHistoryQuery(true);
+    }
+  } catch (error) {
+    setMonitorStorageMessage("历史清空失败，已有数据没有被标记为已删除。", "error");
+  } finally {
+    monitorActionPending = false;
+    renderMonitorControls();
+  }
+}
+
+function detectOtherActiveMonitorTab() {
+  if (!monitorTabChannel) {
+    return Promise.resolve({ supported: false, active: false });
+  }
+
+  return new Promise(function (resolve) {
+    const requestId = monitorTabId + "-" + Date.now();
+    let finished = false;
+
+    function finish(active) {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      window.clearTimeout(timeoutId);
+      monitorTabChannel.removeEventListener("message", handleMessage);
+      resolve({ supported: true, active: active });
+    }
+
+    function handleMessage(event) {
+      const message = event.data || {};
+      if (
+        message.type === "monitor-tab-alive" &&
+        message.requestId === requestId &&
+        message.senderId !== monitorTabId
+      ) {
+        finish(true);
+      }
+    }
+
+    const timeoutId = window.setTimeout(function () {
+      finish(false);
+    }, 180);
+    monitorTabChannel.addEventListener("message", handleMessage);
+    monitorTabChannel.postMessage({
+      type: "monitor-tab-probe",
+      requestId,
+      senderId: monitorTabId,
+    });
+  });
+}
+
+async function initializeMonitorPanel() {
+  if (
+    typeof NetworkMonitor === "undefined" ||
+    typeof NetworkMonitorStorage === "undefined"
+  ) {
+    setMonitorStorageMessage("监测模块未加载，其他工具仍可正常使用。", "error");
+    renderMonitorControls();
+    return;
+  }
+
+  monitorStorage = NetworkMonitorStorage.createMonitorStorage();
+
+  try {
+    await monitorStorage.openDatabase();
+    let sessionCleanupFailed = false;
+    let interruptedSessionResult = { skippedCount: 0 };
+    let otherMonitorTabActive = false;
+    const tabDetection = await detectOtherActiveMonitorTab();
+    if (!tabDetection.supported) {
+      sessionCleanupFailed = true;
+    } else if (!tabDetection.active) {
+      try {
+        // 页面不会自动恢复旧任务，因此上次未正常停止的会话应收敛为 stopped。
+        interruptedSessionResult = await monitorStorage.closeOpenSessions();
+      } catch (error) {
+        sessionCleanupFailed = true;
+      }
+    } else {
+      otherMonitorTabActive = true;
+    }
+    const [targetsResult, loadedSettings] = await Promise.all([
+      monitorStorage.getTargets(),
+      monitorStorage.getSettings(),
+    ]);
+    monitorTargets = targetsResult.items;
+    monitorSettings = loadedSettings;
+    monitorInterval.value =
+      NetworkMonitor.SUPPORTED_INTERVALS.indexOf(loadedSettings.samplingInterval) >=
+      0
+        ? String(loadedSettings.samplingInterval)
+        : String(NetworkMonitor.DEFAULT_INTERVAL_MS);
+    monitorStorageReady = true;
+    syncMonitorSelectors();
+    await refreshMonitorRecentSamples();
+    const startupWarnings = [];
+    if (targetsResult.skipped.length > 0) {
+      startupWarnings.push(
+        "另有 " + targetsResult.skipped.length + " 条损坏目标记录被跳过。"
+      );
+    }
+    if (loadedSettings.warning) {
+      startupWarnings.push(loadedSettings.warning);
+    }
+    if (interruptedSessionResult.skippedCount > 0) {
+      startupWarnings.push(
+        "另有 " +
+          interruptedSessionResult.skippedCount +
+          " 条损坏会话记录被跳过。"
+      );
+    }
+    if (sessionCleanupFailed) {
+      startupWarnings.push(
+        "无法确认其他标签页的监测状态，本次未自动收敛旧会话。"
+      );
+    }
+    if (otherMonitorTabActive) {
+      startupWarnings.push(
+        "检测到另一个标签页可能正在监测；本页不会自动恢复旧任务。"
+      );
+    }
+    setMonitorStorageMessage(
+      startupWarnings.length > 0
+        ? "已读取本地数据；" + startupWarnings.join(" ")
+        : "本地监测数据已就绪，页面刷新后不会自动恢复旧监测任务。",
+      startupWarnings.length > 0 ? "warning" : ""
+    );
+  } catch (error) {
+    monitorStorageReady = false;
+    setMonitorStorageMessage(
+      "IndexedDB 不可用或打开失败，监测功能暂不可用；其他工具不受影响。",
+      "error"
+    );
+  } finally {
+    renderMonitorControls();
+  }
+}
+
+function initializeMonitorTimeInputs() {
+  const now = Date.now();
+  const oneDay = 24 * 60 * 60 * 1000;
+  monitorHistoryStart.value = formatDateTimeInput(now - oneDay);
+  monitorHistoryEnd.value = formatDateTimeInput(now);
+  monitorBaselineStart.value = formatDateTimeInput(now - 2 * oneDay);
+  monitorBaselineEnd.value = formatDateTimeInput(now - oneDay);
+  monitorCurrentStart.value = formatDateTimeInput(now - oneDay);
+  monitorCurrentEnd.value = formatDateTimeInput(now);
+  setMonitorSaveState("", "等待采样");
+}
+
+function updateMonitorCustomTimeVisibility() {
+  const isCustom = monitorHistoryPreset.value === "custom";
+  monitorCustomTimeFields.forEach(function (field) {
+    field.hidden = !isCustom;
+  });
+}
+
+monitorTargetForm.addEventListener("submit", saveMonitorTarget);
+monitorCancelEditButton.addEventListener("click", resetMonitorTargetEditor);
+monitorTargetName.addEventListener("input", clearMonitorTargetError);
+monitorTargetUrl.addEventListener("input", clearMonitorTargetError);
+monitorTargetList.addEventListener("click", function (event) {
+  const button = event.target.closest("[data-monitor-action]");
+  if (!button) {
+    return;
+  }
+
+  const targetId = button.dataset.targetId;
+  if (button.dataset.monitorAction === "edit") {
+    editMonitorTarget(targetId);
+  } else if (button.dataset.monitorAction === "delete") {
+    void deleteMonitorTarget(targetId);
+  }
+});
+monitorStartButton.addEventListener("click", startNetworkMonitor);
+monitorPauseButton.addEventListener("click", pauseNetworkMonitor);
+monitorResumeButton.addEventListener("click", resumeNetworkMonitor);
+monitorStopButton.addEventListener("click", stopNetworkMonitor);
+monitorClearHistoryButton.addEventListener("click", clearMonitorHistory);
+monitorViewButtons.forEach(function (button) {
+  button.addEventListener("click", function () {
+    setMonitorView(button.dataset.monitorViewButton);
+  });
+});
+const monitorChartBreakpoint = window.matchMedia("(max-width: 600px)");
+function handleMonitorChartBreakpointChange() {
+  // 屏幕跨越手机断点时重新渲染，避免固定 viewBox 中的文字被过度缩小。
+  if (monitorCurrentView === "history" && monitorHistoryHasQueried) {
+    renderMonitorCharts();
+  }
+}
+if (typeof monitorChartBreakpoint.addEventListener === "function") {
+  monitorChartBreakpoint.addEventListener(
+    "change",
+    handleMonitorChartBreakpointChange
+  );
+} else {
+  monitorChartBreakpoint.addListener(handleMonitorChartBreakpointChange);
+}
+monitorHistoryFilters.addEventListener("submit", function (event) {
+  event.preventDefault();
+  void runMonitorHistoryQuery();
+});
+monitorHistoryPreset.addEventListener("change", function () {
+  updateMonitorCustomTimeVisibility();
+  try {
+    const range = getMonitorHistoryRange(monitorHistoryPreset.value);
+    if (range.startTime) {
+      monitorHistoryStart.value = formatDateTimeInput(range.startTime);
+    }
+    if (range.endTime) {
+      monitorHistoryEnd.value = formatDateTimeInput(range.endTime);
+    }
+  } catch (error) {
+    setMonitorStorageMessage("自定义历史时间范围无效。", "error");
+  }
+  invalidateMonitorHistoryActions();
+});
+monitorHistoryTarget.addEventListener("change", function () {
+  invalidateMonitorHistoryActions();
+});
+[monitorHistoryStart, monitorHistoryEnd].forEach(function (input) {
+  input.addEventListener("input", invalidateMonitorHistoryActions);
+  input.addEventListener("change", invalidateMonitorHistoryActions);
+});
+monitorChartTargetList.addEventListener("change", function (event) {
+  const targetId = event.target && event.target.value;
+  if (!targetId) {
+    return;
+  }
+
+  if (event.target.checked) {
+    if (monitorChartTargetIds.length >= NetworkMonitorChart.MAX_SERIES) {
+      event.target.checked = false;
+      setMonitorStorageMessage(
+        "图表最多同时显示 5 个目标。",
+        "warning"
+      );
+      return;
+    }
+    monitorChartTargetIds.push(targetId);
+  } else {
+    monitorChartTargetIds = monitorChartTargetIds.filter(function (id) {
+      return id !== targetId;
+    });
+  }
+  renderMonitorCharts();
+});
+monitorHistoryLoadMore.addEventListener("click", function () {
+  monitorHistoryVisibleCount = Math.min(
+    monitorHistorySamples.length,
+    monitorHistoryVisibleCount + 100
+  );
+  renderMonitorHistoryList();
+});
+monitorHistoryList.addEventListener("click", function (event) {
+  const button = event.target.closest("[data-delete-monitor-sample]");
+  if (button) {
+    void deleteMonitorSample(button.dataset.deleteMonitorSample);
+  }
+});
+monitorDeleteTargetHistoryButton.addEventListener(
+  "click",
+  deleteSelectedTargetHistory
+);
+monitorExportFilteredButton.addEventListener("click", function () {
+  void exportMonitorHistory("filtered");
+});
+monitorExportAllButton.addEventListener("click", function () {
+  void exportMonitorHistory("all");
+});
+monitorCompareForm.addEventListener("submit", runMonitorComparison);
+document.addEventListener("visibilitychange", function () {
+  if (!currentMonitorSession) {
+    return;
+  }
+
+  const changed = currentMonitorSession.handleVisibilityChange(
+    document.visibilityState === "visible"
+  );
+  if (!changed) {
+    return;
+  }
+
+  const status = currentMonitorSession.getState().status;
+  void updateStoredMonitorSession(currentMonitorSession.sessionId, {
+    status,
+    endedAt: null,
+  });
+  renderMonitorControls();
+});
+window.addEventListener("pagehide", function () {
+  if (currentMonitorSession) {
+    const sessionId = currentMonitorSession.sessionId;
+    const endedAt = new Date().toISOString();
+    currentMonitorSession.stop();
+    monitorSessionClaimed = false;
+    if (monitorStorageReady) {
+      // 卸载页面无法等待 Promise，这里做尽力而为的状态收敛，不承诺写入一定完成。
+      void monitorStorage
+        .updateSession(sessionId, { status: "stopped", endedAt })
+        .catch(function () {});
+    }
+  }
+});
+
+initializeMonitorTimeInputs();
+updateMonitorCustomTimeVisibility();
+
 // 切换标签时，同时更新按钮状态、可见面板和键盘焦点顺序。
 function activateTab(selectedTab) {
   tabButtons.forEach(function (tab) {
@@ -2425,6 +4537,8 @@ updateThemeToggle(document.documentElement.dataset.theme || "light");
 activateTab(tabButtons[0]);
 
 // 开发期结构检查：如果页面缺少工具入口或面板，就在控制台给出提示。
-if (tabButtons.length !== 5 || toolPanels.length !== 5) {
+if (tabButtons.length !== 6 || toolPanels.length !== 6) {
   console.warn("工具导航或面板数量与预期不一致，请检查 index.html。");
 }
+
+initializeMonitorPanel();
